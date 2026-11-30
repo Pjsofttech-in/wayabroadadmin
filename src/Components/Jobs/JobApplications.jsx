@@ -9,10 +9,13 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Divider,
   LinearProgress,
   MenuItem,
   Skeleton,
   Stack,
+  Tab,
+  Tabs,
   TextField,
   Typography,
   alpha,
@@ -23,13 +26,17 @@ import { Input, Popconfirm, Table, Tag, message } from "antd";
 import { DeleteOutlined } from "@ant-design/icons";
 import {
   Groups2Rounded,
+  InfoOutlined,
   LooksOneRounded,
   LooksTwoRounded,
   PendingActionsRounded,
   PersonAddAlt1,
+  PhoneDisabledRounded,
+  PhoneInTalkRounded,
   PlaylistAddCheckRounded,
   StarBorderRounded,
   ThumbUpAltRounded,
+  TrackChangesRounded,
   WatchLaterRounded,
 } from "@mui/icons-material";
 import { useNavigate } from "react-router-dom";
@@ -40,19 +47,27 @@ import {
   updateJobApplicationStatus,
   deactivateJobApplication,
 } from "./JobService";
+import JobFollowUps from "./JobFollowUps";
 
 // "value" must match com.abroad.Enum.JobApplicationStatus in the backend.
 // Only the labels shown to the admin use the "inquiry" wording.
+//
+// RINGING and SWITCH_OFF are frontend-ready. Backend developer must add these
+// two values to the JobApplicationStatus enum before status updates for them
+// will succeed. Until then, selecting them in the UI will show an API error.
 const STATUSES = [
-  { value: "PENDING", label: "Pending", tag: "gold", color: "#D49A16", icon: <PendingActionsRounded /> },
-  { value: "INTERESTED", label: "Interested", tag: "cyan", color: "#17A2B8", icon: <StarBorderRounded /> },
-  // Keep the backend enum value unchanged; only the admin-facing label is renamed.
-  { value: "SHORTLISTED", label: "Not Interested", tag: "blue", color: "#2878C8", icon: <PlaylistAddCheckRounded /> },
-  { value: "APPLY_LATER", label: "Apply Later", tag: "orange", color: "#E67E22", icon: <WatchLaterRounded /> },
-  // Keep PROCESS_2 for API compatibility; display it as DND in the UI.
-  { value: "PROCESS_2", label: "DND", tag: "purple", color: "#9B59B6", icon: <LooksTwoRounded /> },
-  { value: "PROCESS_1", label: "In Process", tag: "processing", color: "#7654B8", icon: <LooksOneRounded /> },
-  { value: "SELECTED", label: "Selected", tag: "green", color: "#29965A", icon: <ThumbUpAltRounded /> },
+  { value: "PENDING",     label: "Pending",        tag: "gold",       color: "#D49A16", icon: <PendingActionsRounded />   },
+  { value: "INTERESTED",  label: "Interested",      tag: "cyan",       color: "#17A2B8", icon: <StarBorderRounded />       },
+  // Backend enum value unchanged; admin-facing label renamed.
+  { value: "SHORTLISTED", label: "Not Interested",  tag: "blue",       color: "#2878C8", icon: <PlaylistAddCheckRounded /> },
+  { value: "APPLY_LATER", label: "Apply Later",     tag: "orange",     color: "#E67E22", icon: <WatchLaterRounded />       },
+  // Backend enum value unchanged; display as DND in the UI.
+  { value: "PROCESS_2",   label: "DND",             tag: "purple",     color: "#9B59B6", icon: <LooksTwoRounded />         },
+  { value: "PROCESS_1",   label: "In Process",      tag: "processing", color: "#7654B8", icon: <LooksOneRounded />         },
+  { value: "SELECTED",    label: "Selected",        tag: "green",      color: "#29965A", icon: <ThumbUpAltRounded />       },
+  // ── New statuses — backend enum RINGING + SWITCH_OFF must be added ──────
+  { value: "RINGING",     label: "Ringing",         tag: "lime",       color: "#7CB305", icon: <PhoneInTalkRounded />      },
+  { value: "SWITCH_OFF",  label: "Switch Off",      tag: "default",    color: "#8C8C8C", icon: <PhoneDisabledRounded />    },
 ];
 const STATUS_BY_VALUE = Object.fromEntries(STATUSES.map((item) => [item.value, item]));
 export const getStatusLabel = (status) => STATUS_BY_VALUE[status]?.label || status || "Pending";
@@ -289,6 +304,9 @@ export default function JobApplications() {
 
   const [moreOpen, setMoreOpen] = useState(false);
 
+  // Detail dialog tab: "details" | "followups"
+  const [dialogTab, setDialogTab] = useState("details");
+
   const requestIdRef = useRef(0);
   const clientCacheRef = useRef(null);
   const countsRequestRef = useRef(0);
@@ -498,6 +516,7 @@ export default function JobApplications() {
     setMode("view");
     setRemark("");
     setRemarkError("");
+    setDialogTab("details"); // always open on the Details tab
     setDetailOpen(true);
     setDetailLoading(true);
     try {
@@ -579,40 +598,112 @@ export default function JobApplications() {
   /* -------------------------------- table -------------------------------- */
 
   // Columns appear progressively with screen width so no horizontal scrollbar is
-  // needed. Everything is always available in the row popup.
+  // needed. Everything is always available in the row detail dialog.
+  //
+  // Column order (per requirement):
+  //   Applied | Job | Applicant | Sector | Country | Email | Phone | Resume | Status | Actions
   const text = (value) => value || "-";
   const columns = [
-    { title: "ID", dataIndex: "id", key: "id", width: 56, responsive: ["md"] },
+    // 1. Applied date — first column so the admin can sort by recency at a glance
     {
-      title: "Job", dataIndex: "jobTitle", key: "jobTitle", ellipsis: true,
-      render: (value, record) => value || (record.jobId != null ? `Job #${record.jobId}` : "-"),
+      title: "Applied",
+      dataIndex: "appliedAt",
+      key: "appliedAt",
+      width: 100,
+      responsive: ["sm"],
+      render: formatDate,
     },
+    // 2. Job title
     {
-      title: "Country", key: "country", width: 110, ellipsis: true, responsive: ["lg"],
-      render: (_, record) => text(getInquiryCountry(record, jobMeta)),
+      title: "Job",
+      dataIndex: "jobTitle",
+      key: "jobTitle",
+      ellipsis: true,
+      render: (value, record) =>
+        value || (record.jobId != null ? `Job #${record.jobId}` : "-"),
     },
+    // 3. Applicant name — always visible
     {
-      title: "Sector", key: "sector", width: 120, ellipsis: true, responsive: ["lg"],
+      title: "Applicant",
+      dataIndex: "applicantName",
+      key: "applicantName",
+      ellipsis: true,
+      render: text,
+    },
+    // 4. Sector
+    {
+      title: "Sector",
+      key: "sector",
+      width: 120,
+      ellipsis: true,
+      responsive: ["lg"],
       render: (_, record) => text(getInquirySector(record, jobMeta)),
     },
-    { title: "Applicant", dataIndex: "applicantName", key: "applicantName", ellipsis: true, render: text },
-    { title: "Email", dataIndex: "email", key: "email", ellipsis: true, responsive: ["md"], render: text },
-    { title: "Phone", dataIndex: "phone", key: "phone", width: 125, ellipsis: true, responsive: ["lg"], render: text },
-    { title: "Applied", dataIndex: "appliedAt", key: "appliedAt", width: 110, responsive: ["lg"], render: formatDate },
+    // 5. Country
     {
-      title: "Resume", dataIndex: "resumeUrl", key: "resumeUrl", width: 80, responsive: ["xl"],
-      render: (url) => url
-        ? <a href={url} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}>View</a>
-        : "-",
+      title: "Country",
+      key: "country",
+      width: 110,
+      ellipsis: true,
+      responsive: ["lg"],
+      render: (_, record) => text(getInquiryCountry(record, jobMeta)),
     },
+    // 6. Email
     {
-      title: "Status", dataIndex: "status", key: "status", width: 105,
+      title: "Email",
+      dataIndex: "email",
+      key: "email",
+      ellipsis: true,
+      responsive: ["md"],
+      render: text,
+    },
+    // 7. Phone
+    {
+      title: "Phone",
+      dataIndex: "phone",
+      key: "phone",
+      width: 125,
+      ellipsis: true,
+      responsive: ["lg"],
+      render: text,
+    },
+    // 8. Resume link
+    {
+      title: "Resume",
+      dataIndex: "resumeUrl",
+      key: "resumeUrl",
+      width: 80,
+      responsive: ["xl"],
+      render: (url) =>
+        url ? (
+          <a
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(event) => event.stopPropagation()}
+          >
+            View
+          </a>
+        ) : (
+          "-"
+        ),
+    },
+    // 9. Status badge
+    {
+      title: "Status",
+      dataIndex: "status",
+      key: "status",
+      width: 115,
       render: (status) => (
-        <Tag style={{ marginInlineEnd: 0 }} color={getStatusColor(status || "PENDING")}>
+        <Tag
+          style={{ marginInlineEnd: 0 }}
+          color={getStatusColor(status || "PENDING")}
+        >
           {getStatusLabel(status || "PENDING")}
         </Tag>
       ),
     },
+    // 10. Actions (admin only)
     ...(!isBranch
       ? [
           {
@@ -621,7 +712,7 @@ export default function JobApplications() {
             width: 48,
             align: "center",
             render: (_, record) => (
-              // Stops the click (including the confirm popup) from opening the row popup.
+              // stopPropagation so the confirm popup doesn't open the row dialog
               <span onClick={(event) => event.stopPropagation()}>
                 <Popconfirm
                   title="Deactivate this inquiry?"
@@ -630,7 +721,12 @@ export default function JobApplications() {
                   okText="Deactivate"
                   cancelText="Cancel"
                 >
-                  <Button size="small" color="error" sx={{ minWidth: 0, p: 0.5 }} aria-label={`Deactivate inquiry ${record.id}`}>
+                  <Button
+                    size="small"
+                    color="error"
+                    sx={{ minWidth: 0, p: 0.5 }}
+                    aria-label={`Deactivate inquiry ${record.id}`}
+                  >
                     <DeleteOutlined />
                   </Button>
                 </Popconfirm>
@@ -849,18 +945,19 @@ export default function JobApplications() {
         open={detailOpen}
         onClose={closeDetails}
         fullWidth
-        maxWidth="sm"
+        maxWidth="md"
         fullScreen={fullScreen}
         scroll="paper"
       >
-        <DialogTitle sx={{ py: 1.25 }}>
+        {/* ── Dialog header ─────────────────────────────────────────────── */}
+        <DialogTitle sx={{ py: 1.25, pb: 0 }}>
           <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
             <Typography
               component="span"
               sx={{ fontSize: 17, fontWeight: 700, minWidth: 0, flex: 1, wordBreak: "break-word" }}
             >
               {mode === "status"
-                ? "Update status"
+                ? "Update Status"
                 : selected?.applicantName || (selected?.id != null ? `Inquiry #${selected.id}` : "Inquiry")}
             </Typography>
             {mode === "view" && selected && (
@@ -869,12 +966,44 @@ export default function JobApplications() {
               </Tag>
             )}
           </Stack>
+
+          {/* Tabs — hidden while in status-update mode */}
+          {mode === "view" && (
+            <Tabs
+              value={dialogTab}
+              onChange={(_, newTab) => setDialogTab(newTab)}
+              sx={{
+                mt: 0.5,
+                minHeight: 36,
+                "& .MuiTab-root": { minHeight: 36, textTransform: "none", fontSize: 13, py: 0 },
+              }}
+            >
+              <Tab
+                value="details"
+                label="Details"
+                icon={<InfoOutlined sx={{ fontSize: 16 }} />}
+                iconPosition="start"
+              />
+              <Tab
+                value="followups"
+                label="Follow-ups"
+                icon={<TrackChangesRounded sx={{ fontSize: 16 }} />}
+                iconPosition="start"
+              />
+            </Tabs>
+          )}
         </DialogTitle>
+
         {detailLoading && <LinearProgress sx={{ height: 2 }} />}
-        <DialogContent dividers sx={{ py: 1.5 }}>
+        <Divider />
+
+        {/* ── Dialog body ───────────────────────────────────────────────── */}
+        <DialogContent sx={{ py: 1.5 }}>
           {!selected ? (
             <Typography variant="body2">No inquiry details available.</Typography>
+
           ) : mode === "status" ? (
+            /* ── Status update form ─────────────────────────────────────── */
             <Stack spacing={1.5} sx={{ pt: 0.5 }}>
               <TextField
                 select
@@ -885,7 +1014,11 @@ export default function JobApplications() {
                 onChange={(event) => { setStatusValue(event.target.value); setRemarkError(""); }}
                 disabled={updating}
               >
-                {STATUSES.map((item) => <MenuItem key={item.value} value={item.value}>{item.label}</MenuItem>)}
+                {STATUSES.map((item) => (
+                  <MenuItem key={item.value} value={item.value}>
+                    {item.label}
+                  </MenuItem>
+                ))}
               </TextField>
               <TextField
                 label="Remark"
@@ -905,24 +1038,28 @@ export default function JobApplications() {
                 disabled={updating}
               />
             </Stack>
-          ) : (
+
+          ) : dialogTab === "details" ? (
+            /* ── Details tab ─────────────────────────────────────────────── */
             <Box sx={detailGrid}>
               <Field label="Inquiry ID">{show(selected.id)}</Field>
               <Field label="Job">
                 {selected.jobTitle || (selected.jobId != null ? `Job #${selected.jobId}` : "-")}
               </Field>
-              <Field label="Country">{show(getInquiryCountry(selected, jobMeta))}</Field>
-              <Field label="Sector">{show(getInquirySector(selected, jobMeta))}</Field>
               <Field label="Applicant">{show(selected.applicantName)}</Field>
               <Field label="Applied">{formatDateTime(selected.appliedAt)}</Field>
               <Field label="Email">{show(selected.email)}</Field>
               <Field label="Phone">{show(selected.phone)}</Field>
+              <Field label="Country">{show(getInquiryCountry(selected, jobMeta))}</Field>
+              <Field label="Sector">{show(getInquirySector(selected, jobMeta))}</Field>
               <Field label="Active">{selected.active === false ? "No" : "Yes"}</Field>
               <Field label="Resume">
                 {selected.resumeUrl
                   ? <a href={selected.resumeUrl} target="_blank" rel="noreferrer">Open resume</a>
                   : "-"}
               </Field>
+              <Field label="Status Updated By">{show(selected.statusUpdatedBy)}</Field>
+              <Field label="Status Updated At">{formatDateTime(selected.statusUpdatedAt)}</Field>
               <Field label="Remark" sx={fullRow}>
                 <Box component="span" sx={{ whiteSpace: "pre-wrap" }}>{show(selected.remark)}</Box>
               </Field>
@@ -930,8 +1067,17 @@ export default function JobApplications() {
                 <Box component="span" sx={{ whiteSpace: "pre-wrap" }}>{show(selected.coverLetter)}</Box>
               </Field>
             </Box>
+
+          ) : (
+            /* ── Follow-ups tab ──────────────────────────────────────────── */
+            <JobFollowUps
+              applicationId={selected?.id}
+              isBranch={isBranch}
+            />
           )}
         </DialogContent>
+
+        {/* ── Dialog actions ────────────────────────────────────────────── */}
         <DialogActions sx={{ px: 2, py: 1 }}>
           {mode === "status" ? (
             <>
@@ -944,20 +1090,22 @@ export default function JobApplications() {
                 disabled={updating || !remark.trim() || statusValue === currentStatus}
                 sx={{ textTransform: "none", boxShadow: "none" }}
               >
-                {updating ? "Updating..." : "Update"}
+                {updating ? "Updating…" : "Update"}
               </Button>
             </>
           ) : (
             <>
-              <Button onClick={closeDetails} sx={{ textTransform: "none" }}>Close</Button>
-              {!isBranch && selected && (
+              <Button onClick={closeDetails} sx={{ textTransform: "none" }}>
+                Close
+              </Button>
+              {!isBranch && selected && dialogTab === "details" && (
                 <Button
                   variant="contained"
                   onClick={startStatusUpdate}
                   disabled={detailLoading}
                   sx={{ textTransform: "none", boxShadow: "none" }}
                 >
-                  Update status
+                  Update Status
                 </Button>
               )}
             </>
