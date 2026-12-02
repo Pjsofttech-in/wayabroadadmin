@@ -1,14 +1,14 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Alert, Box, Button, Checkbox, CircularProgress, Dialog, DialogActions, DialogContent,
   DialogTitle, FormControlLabel, List, ListItem, Switch, Typography,
 } from "@mui/material";
 import { message } from "antd";
-import { assignFeaturesToPlan, getAllFeatures, removeFeatureFromPlan } from "./featureService";
-import { assignmentRowId, getApiError } from "./paidPlanUtils";
+import { getAllFeatures, syncPlanFeatures } from "./featureService";
+import { getApiError } from "./paidPlanUtils";
 
-// Assign / manage features on a plan (§3.6). `assigned` is the plan's
-// additionalFeatures array (PlanAdditionalFeatureDTO[]).
+// Choose which features a plan includes and whether each is enabled.
+// `assigned` is the plan's feature list ([{ addFeatureId, enabled, ... }]).
 export default function PlanFeatureAssign({ open, plan, assigned, onClose, onSaved }) {
   const [features, setFeatures] = useState([]);
   const [selection, setSelection] = useState({}); // featureId -> { checked, enabled }
@@ -16,15 +16,9 @@ export default function PlanFeatureAssign({ open, plan, assigned, onClose, onSav
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const assignedById = useMemo(() => {
-    const map = {};
-    (assigned || []).forEach((f) => { map[String(f.addFeatureId)] = f; });
-    return map;
-  }, [assigned]);
-
   // Read through a ref so the dialog loads once per open, not on every parent render.
-  const assignedRef = useRef(assignedById);
-  assignedRef.current = assignedById;
+  const assignedRef = useRef(assigned);
+  assignedRef.current = assigned;
 
   useEffect(() => {
     if (!open) return undefined;
@@ -37,9 +31,11 @@ export default function PlanFeatureAssign({ open, plan, assigned, onClose, onSav
         if (cancelled) return;
         const list = Array.isArray(data) ? data : [];
         setFeatures(list);
+        const byId = {};
+        (assignedRef.current || []).forEach((f) => { byId[String(f.addFeatureId)] = f; });
         const initial = {};
         list.forEach((f) => {
-          const existing = assignedRef.current[String(f.id)];
+          const existing = byId[String(f.id)];
           initial[String(f.id)] = { checked: Boolean(existing), enabled: existing ? Boolean(existing.enabled) : true };
         });
         setSelection(initial);
@@ -58,23 +54,17 @@ export default function PlanFeatureAssign({ open, plan, assigned, onClose, onSav
 
   const save = async () => {
     const featureEnableMap = {};
-    const toRemove = [];
     Object.entries(selection).forEach(([featureId, state]) => {
       if (state.checked) featureEnableMap[featureId] = state.enabled;
-      else if (assignedById[featureId]) toRemove.push(assignedById[featureId]);
     });
-
     setSaving(true);
     try {
-      if (Object.keys(featureEnableMap).length) await assignFeaturesToPlan(plan.id, featureEnableMap);
-      for (const row of toRemove) await removeFeatureFromPlan(assignmentRowId(row));
-      message.success("Plan features updated successfully");
+      await syncPlanFeatures(plan.id, featureEnableMap);
+      message.success("Plan features updated");
       onSaved?.();
     } catch (e) {
       console.error("Failed to save plan features:", e);
       message.error(getApiError(e, { forbidden: "You do not have permission to change plan features." }));
-      // Part of the change may have been applied; refresh so the screen shows the truth.
-      onSaved?.({ keepOpen: true });
     } finally {
       setSaving(false);
     }
@@ -88,11 +78,11 @@ export default function PlanFeatureAssign({ open, plan, assigned, onClose, onSav
         {loading ? (
           <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}><CircularProgress size={28} /></Box>
         ) : features.length === 0 && !loadError ? (
-          <Typography color="text.secondary">No features available. Create features in Additional Features first.</Typography>
+          <Typography color="text.secondary">No features exist yet. Add some under the Features tab first.</Typography>
         ) : (
           <>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-              Tick a feature to include it in this plan, then choose whether it is enabled. Unticking an assigned feature removes it from the plan.
+              Tick the features this plan includes, then switch each one on or off. Unticking a feature removes it from the plan.
             </Typography>
             <List dense disablePadding>
               {features.map((f) => {

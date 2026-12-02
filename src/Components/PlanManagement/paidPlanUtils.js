@@ -1,4 +1,4 @@
-// Pure helpers (formatting, calculations, validation, error text) for the Paid Plan module.
+// Pure helpers (formatting, calculations, validation, error text) for the Plan Management module.
 
 export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -12,18 +12,20 @@ export const formatINR = (value) => {
 
 export const formatPlain = (value, suffix = "") => (isBlank(value) ? "—" : `${value}${suffix}`);
 
-// DD MMM YYYY HH:mm
-export const formatDateTime = (value) => {
+const pad = (n) => String(n).padStart(2, "0");
+
+// DD MMM YYYY (date-only strings such as "2026-11-30" are read as local dates, no timezone shift)
+export const formatDate = (value) => {
   if (!value) return "—";
-  const d = new Date(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
+  const d = match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : new Date(value);
   if (Number.isNaN(d.getTime())) return String(value);
-  const p = (n) => String(n).padStart(2, "0");
-  return `${p(d.getDate())} ${MONTHS[d.getMonth()]} ${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return `${pad(d.getDate())} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 };
 
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-// GST Amount = amount x gstPercent / 100; Total = amount + GST (display only, §3.7)
+// GST Amount = amount x gstPercent / 100; Total = amount + GST (the server calculates the same way)
 export const calcGstAmount = (amount, gstPercent) => {
   const a = toNumberOrNull(amount);
   const g = toNumberOrNull(gstPercent);
@@ -34,27 +36,50 @@ export const calcTotalAmount = (amount, gstPercent) => {
   return a === null ? 0 : round2(a + calcGstAmount(amount, gstPercent));
 };
 
-// Friendly error text; never shows raw status codes (§9.3).
+// Price after applying a discount percent to the MRP (used only as a hint on the plan form).
+export const priceAfterDiscount = (mrp, discount) => {
+  const m = toNumberOrNull(mrp);
+  const d = toNumberOrNull(discount);
+  if (m === null || d === null || m <= 0 || d < 0 || d > 100) return null;
+  return round2(m - (m * d) / 100);
+};
+
+// Friendly error text; never shows raw status codes.
 export const getApiError = (error, { forbidden, fallback } = {}) => {
   const status = error?.response?.status;
   if (status === 403) return forbidden || "You do not have permission to perform this action.";
-  if (status >= 500) return "Something went wrong. Please try again.";
   if (!error?.response) return "Network error. Please check your connection and try again.";
   const data = error.response.data;
   const serverMessage = typeof data === "string" ? data : data?.message;
+  // 4xx messages come from the server's validation rules ("A plan named ... already exists.").
+  if (status >= 400 && status < 500 && serverMessage) return serverMessage;
+  if (status >= 500) return "Something went wrong. Please try again.";
   return serverMessage || fallback || "Could not complete the request.";
 };
 
-// The per-assignment id used by update/delete AdditionalFeatureValue endpoints.
-// The guide's PlanAdditionalFeatureDTO does not list a row id, so prefer one if the
-// backend returns it and otherwise fall back to addFeatureId (see implementation notes).
-export const assignmentRowId = (feature) =>
-  feature?.id ?? feature?.planAdditionalFeatureId ?? feature?.addFeatureId;
+// Optional plan fields the user filled in but the server's response does not contain.
+// Until the backend stores price/discount/validity this lets the UI say so instead of failing silently.
+export const findUnsavedPlanFields = (payload, result) => {
+  if (!result || typeof result !== "object") return [];
+  return ["price", "discount", "validity"].filter(
+    (key) => !isBlank(payload[key]) && isBlank(result[key]),
+  );
+};
+
+// { featureId: enabled } map from the plan's assigned features, optionally changing/removing one.
+export const buildFeatureMap = (features, { setId, setEnabled, removeId } = {}) => {
+  const map = {};
+  (features || []).forEach((f) => {
+    if (f.addFeatureId === removeId) return;
+    map[f.addFeatureId] = f.addFeatureId === setId ? Boolean(setEnabled) : Boolean(f.enabled);
+  });
+  return map;
+};
 
 // ---------- Validation (each returns { field: message }) ----------
 const isInt = (n) => Number.isInteger(n);
 
-export const validatePlan = (v, { extendedFields }) => {
+export const validatePlan = (v) => {
   const e = {};
   const name = (v.planName || "").trim();
   if (!name) e.planName = "Plan Name is required";
@@ -65,20 +90,18 @@ export const validatePlan = (v, { extendedFields }) => {
   if (isBlank(v.mrp)) e.mrp = "MRP is required";
   else if (mrp === null || mrp <= 0) e.mrp = "MRP must be greater than 0";
 
-  if (extendedFields) {
-    const price = toNumberOrNull(v.price);
-    if (!isBlank(v.price)) {
-      if (price === null || price < 0) e.price = "Enter a valid price";
-      else if (mrp !== null && price > mrp) e.price = "Price must not exceed MRP";
-    }
-    const discount = toNumberOrNull(v.discount);
-    if (!isBlank(v.discount) && (discount === null || discount < 0 || discount > 100)) {
-      e.discount = "Discount must be between 0 and 100";
-    }
-    const validity = toNumberOrNull(v.validity);
-    if (!isBlank(v.validity) && (validity === null || !isInt(validity) || validity <= 0)) {
-      e.validity = "Validity must be a whole number greater than 0";
-    }
+  const price = toNumberOrNull(v.price);
+  if (!isBlank(v.price)) {
+    if (price === null || price < 0) e.price = "Enter a valid price";
+    else if (mrp !== null && price > mrp) e.price = "Price must not exceed MRP";
+  }
+  const discount = toNumberOrNull(v.discount);
+  if (!isBlank(v.discount) && (discount === null || discount < 0 || discount > 100)) {
+    e.discount = "Discount must be between 0 and 100";
+  }
+  const validity = toNumberOrNull(v.validity);
+  if (!isBlank(v.validity) && (validity === null || !isInt(validity) || validity <= 0)) {
+    e.validity = "Validity must be a whole number greater than 0";
   }
   return e;
 };
@@ -91,11 +114,9 @@ export const validateFeatureName = (name) => {
   return "";
 };
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 export const validateSubscription = (v) => {
   const e = {};
-  if (!EMAIL_RE.test((v.instituteEmail || "").trim())) e.instituteEmail = "Enter a valid email";
+  if (isBlank(v.instituteEmail)) e.instituteEmail = "Please select an institute";
   if (isBlank(v.planId)) e.planId = "Please select a plan";
   if ((v.transactionId || "").trim().length < 3) e.transactionId = "Transaction ID must be at least 3 characters";
   const amount = toNumberOrNull(v.amount);
@@ -107,6 +128,7 @@ export const validateSubscription = (v) => {
     const g = toNumberOrNull(v.gstPercent);
     if (g === null || g < 0) e.gstPercent = "Enter a valid GST percent";
     else if (g > 28) e.gstPercent = "GST cannot exceed 28%";
+    else if (!isInt(g)) e.gstPercent = "GST must be a whole number";
   }
   if (!isBlank(v.discountPer)) {
     const d = toNumberOrNull(v.discountPer);

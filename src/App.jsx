@@ -67,7 +67,7 @@ import ManualApplicationForm from "./Components/Jobs/ManualApplicationForm.jsx";
 import JobSettings from "./Components/Jobs/JobSettings.jsx";
 import {
   PlanSidebar, PaidPlanList, PaidPlanForm, PaidPlanDetail, AdditionalFeatureList,
-  RecordSubscription, SubscriptionHistory, PaymentList, PaymentDetail,
+  RecordSubscription, SubscriptionList,
 } from "./Components/PlanManagement";
 
 // Lazy-loaded components
@@ -225,11 +225,9 @@ const App = () => {
               <Route path="plans/create" element={<PaidPlanForm mode="create" />} />
               <Route path="plans/edit/:id" element={<PaidPlanForm mode="edit" />} />
               <Route path="plans/:id" element={<PaidPlanDetail />} />
-              <Route path="subscriptions" element={<RecordSubscription />} />
-              <Route path="subscription-history" element={<SubscriptionHistory />} />
+              <Route path="subscriptions" element={<SubscriptionList />} />
+              <Route path="subscriptions/new" element={<RecordSubscription />} />
               <Route path="features" element={<AdditionalFeatureList />} />
-              <Route path="payments" element={<PaymentList />} />
-              <Route path="payments/:id" element={<PaymentDetail />} />
             </Route>
 
             {/* Scholarship Section */}

@@ -1,12 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Alert, Box, Button, CircularProgress, Grid, Paper, Stack, Typography } from "@mui/material";
 import { Popconfirm, Switch, Table, message } from "antd";
 import { DeleteOutlined } from "@ant-design/icons";
 import { deletePlan, getPlanById } from "./planService";
-import { removeFeatureFromPlan, toggleFeatureValue } from "./featureService";
-import { PAID_PLAN_BASE } from "./paidPlanConfig";
-import { assignmentRowId, formatINR, formatPlain, getApiError } from "./paidPlanUtils";
+import { getFeaturesByPlanId, syncPlanFeatures } from "./featureService";
+import { PAID_PLAN_BASE, SUBSCRIPTION_CREATE_PATH } from "./paidPlanConfig";
+import { buildFeatureMap, formatINR, formatPlain, getApiError } from "./paidPlanUtils";
 import { FeatureBadge, PageHeader } from "./PaidPlanUi";
 import PlanFeatureAssign from "./PlanFeatureAssign";
 
@@ -23,16 +23,21 @@ export default function PaidPlanDetail() {
   const navigate = useNavigate();
   const { id } = useParams();
   const [plan, setPlan] = useState(null);
+  const [features, setFeatures] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [assignOpen, setAssignOpen] = useState(false);
-  const [busyFeature, setBusyFeature] = useState(null);
+  const [busy, setBusy] = useState(false);
 
+  // The plan and its features come from two endpoints: the plan DTO only lists feature names
+  // (no ids), while the per-plan feature endpoint returns ids needed for editing.
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      setPlan(await getPlanById(id));
+      const [planData, featureData] = await Promise.all([getPlanById(id), getFeaturesByPlanId(id)]);
+      setPlan(planData);
+      setFeatures(Array.isArray(featureData) ? featureData : []);
     } catch (e) {
       console.error("Failed to load plan:", e);
       setError(getApiError(e, { forbidden: "You do not have permission to view this plan." }));
@@ -43,43 +48,19 @@ export default function PaidPlanDetail() {
 
   useEffect(() => { load(); }, [load]);
 
-  const features = useMemo(
-    () => (Array.isArray(plan?.additionalFeatures) ? plan.additionalFeatures : []),
-    [plan],
-  );
-
-  const toggle = async (feature, enabled) => {
-    setBusyFeature(feature.addFeatureId);
+  // Every feature change goes through the same sync call used by the Assign dialog.
+  const changeFeatures = async (options, successText) => {
+    setBusy(true);
     try {
-      await toggleFeatureValue(assignmentRowId(feature), { planId: plan.id, featureId: feature.addFeatureId, enabled });
-      setPlan((previous) => ({
-        ...previous,
-        additionalFeatures: previous.additionalFeatures.map((f) =>
-          f.addFeatureId === feature.addFeatureId ? { ...f, enabled } : f),
-      }));
-      message.success(`${feature.addFeatureName} ${enabled ? "enabled" : "disabled"}`);
+      await syncPlanFeatures(plan.id, buildFeatureMap(features, options));
+      const fresh = await getFeaturesByPlanId(plan.id);
+      setFeatures(Array.isArray(fresh) ? fresh : []);
+      message.success(successText);
     } catch (e) {
-      console.error("Failed to toggle feature:", e);
+      console.error("Failed to update plan features:", e);
       message.error(getApiError(e, { forbidden: "You do not have permission to change plan features." }));
     } finally {
-      setBusyFeature(null);
-    }
-  };
-
-  const removeFeature = async (feature) => {
-    setBusyFeature(feature.addFeatureId);
-    try {
-      await removeFeatureFromPlan(assignmentRowId(feature));
-      setPlan((previous) => ({
-        ...previous,
-        additionalFeatures: previous.additionalFeatures.filter((f) => f.addFeatureId !== feature.addFeatureId),
-      }));
-      message.success("Feature removed from plan");
-    } catch (e) {
-      console.error("Failed to remove feature:", e);
-      message.error(getApiError(e, { forbidden: "You do not have permission to change plan features." }));
-    } finally {
-      setBusyFeature(null);
+      setBusy(false);
     }
   };
 
@@ -90,27 +71,26 @@ export default function PaidPlanDetail() {
       navigate(PAID_PLAN_BASE);
     } catch (e) {
       console.error("Failed to delete plan:", e);
-      message.error(getApiError(e, { forbidden: "You do not have permission to delete plans." }));
+      message.error(getApiError(e, { forbidden: "You do not have permission to delete plans.", fallback: "Could not delete the plan. It may be in use." }));
     }
   };
 
   const columns = [
-    { title: "Feature ID", dataIndex: "addFeatureId", key: "addFeatureId", width: 110 },
-    { title: "Feature Name", dataIndex: "addFeatureName", key: "addFeatureName" },
-    { title: "Status", key: "status", width: 130, render: (_, f) => <FeatureBadge enabled={Boolean(f.enabled)} /> },
+    { title: "Feature", dataIndex: "addFeatureName", key: "addFeatureName" },
+    { title: "Status", key: "status", width: 120, render: (_, f) => <FeatureBadge enabled={Boolean(f.enabled)} /> },
     {
-      title: "Action", key: "action", width: 180,
+      title: "Actions", key: "action", width: 170,
       render: (_, f) => (
         <Stack direction="row" spacing={1} alignItems="center">
           <Switch
             checked={Boolean(f.enabled)}
-            loading={busyFeature === f.addFeatureId}
+            disabled={busy}
             checkedChildren="On" unCheckedChildren="Off"
-            onChange={(checked) => toggle(f, checked)}
+            onChange={(checked) => changeFeatures({ setId: f.addFeatureId, setEnabled: checked }, `${f.addFeatureName} ${checked ? "enabled" : "disabled"}`)}
             aria-label={`Toggle ${f.addFeatureName}`}
           />
-          <Popconfirm title="Remove this feature from the plan?" onConfirm={() => removeFeature(f)} okText="Remove" cancelText="Cancel">
-            <Button size="small" color="error" disabled={busyFeature === f.addFeatureId} aria-label={`Remove ${f.addFeatureName}`}><DeleteOutlined /></Button>
+          <Popconfirm title="Remove this feature from the plan?" onConfirm={() => changeFeatures({ removeId: f.addFeatureId }, "Feature removed from plan")} okText="Remove" cancelText="Cancel">
+            <Button size="small" color="error" disabled={busy} aria-label={`Remove ${f.addFeatureName}`}><DeleteOutlined /></Button>
           </Popconfirm>
         </Stack>
       ),
@@ -135,11 +115,11 @@ export default function PaidPlanDetail() {
           subtitle={`Plan #${plan.id}`}
           actions={(
             <>
-              <Button variant="outlined" onClick={() => navigate(PAID_PLAN_BASE)}>Back</Button>
-              <Button variant="outlined" onClick={() => navigate(`${PAID_PLAN_BASE}/edit/${plan.id}`)}>Edit Plan</Button>
-              <Button variant="contained" onClick={() => setAssignOpen(true)}>Assign Features</Button>
+              <Button variant="outlined" onClick={() => navigate(PAID_PLAN_BASE)}>Back to Plans</Button>
+              <Button variant="outlined" onClick={() => navigate(`${PAID_PLAN_BASE}/edit/${plan.id}`)}>Edit</Button>
+              <Button variant="contained" onClick={() => navigate(`${SUBSCRIPTION_CREATE_PATH}?planId=${plan.id}`)}>Record Subscription</Button>
               <Popconfirm title={`Delete ${plan.planName}?`} description="This permanently deletes the plan and its feature assignments." onConfirm={removePlan} okText="Delete" cancelText="Cancel">
-                <Button variant="outlined" color="error">Delete Plan</Button>
+                <Button variant="outlined" color="error">Delete</Button>
               </Popconfirm>
             </>
           )}
@@ -153,12 +133,17 @@ export default function PaidPlanDetail() {
       </Paper>
 
       <Paper sx={{ p: 2, borderRadius: 2 }}>
-        <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1 }}>Assigned Features</Typography>
+        <PageHeader
+          title="Features in this plan"
+          subtitle="Switch a feature off to keep it listed but unavailable to subscribers."
+          actions={<Button variant="contained" onClick={() => setAssignOpen(true)} disabled={busy}>Assign Features</Button>}
+        />
         <Table
           rowKey="addFeatureId"
           columns={columns}
           dataSource={features}
-          locale={{ emptyText: "No features assigned to this plan" }}
+          loading={busy}
+          locale={{ emptyText: "No features assigned yet. Click “Assign Features” to add some." }}
           pagination={false}
           size="small"
         />
@@ -169,7 +154,7 @@ export default function PaidPlanDetail() {
         plan={plan}
         assigned={features}
         onClose={() => setAssignOpen(false)}
-        onSaved={(opts) => { if (!opts?.keepOpen) setAssignOpen(false); load(); }}
+        onSaved={() => { setAssignOpen(false); load(); }}
       />
     </Stack>
   );

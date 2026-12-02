@@ -14,19 +14,13 @@ export function PageHeader({ title, subtitle, actions }) {
   );
 }
 
-// Green = enabled, grey = disabled (§3.4)
+// Green = enabled, grey = disabled
 export function FeatureBadge({ enabled }) {
   return <Tag color={enabled ? "green" : "default"}>{enabled ? "Enabled" : "Disabled"}</Tag>;
 }
 
-// SUCCESS = green, FAILED = red, PENDING = orange (Appendix B)
-const STATUS_COLORS = { SUCCESS: "green", FAILED: "red", PENDING: "orange" };
-export function PaymentStatusBadge({ status }) {
+// Green = Active, red = Expired
+export function SubscriptionStatusBadge({ status }) {
   if (!status) return <span>—</span>;
-  return <Tag color={STATUS_COLORS[String(status).toUpperCase()] || "default"}>{status}</Tag>;
-}
-
-export function ActiveBadge({ active }) {
-  if (active === null || active === undefined) return <span>—</span>;
-  return <Tag color={active ? "green" : "default"}>{active ? "Active" : "Inactive"}</Tag>;
+  return <Tag color={String(status).toLowerCase() === "active" ? "green" : "red"}>{status}</Tag>;
 }

@@ -1,23 +1,14 @@
 import React from "react";
 import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
 import { Box, Button, Paper, Stack } from "@mui/material";
-import {
-  FEATURES_PATH, PAID_PLAN_BASE, PAYMENTS_PATH,
-  SUBSCRIPTION_CREATE_PATH, SUBSCRIPTION_HISTORY_PATH,
-} from "./paidPlanConfig";
+import { FEATURES_PATH, PAID_PLAN_BASE, SUBSCRIPTIONS_PATH } from "./paidPlanConfig";
 
 // Tab bar + outlet for the Plan Management section (same look as the other section sidebars).
-// `match` decides when a tab is highlighted; Plan List also covers plan detail/edit routes.
+// Only the three essential areas are shown; create/edit/detail pages are reached from them.
 const ITEMS = [
-  {
-    label: "Plan List", to: PAID_PLAN_BASE,
-    match: (p) => p === PAID_PLAN_BASE || (p.startsWith(`${PAID_PLAN_BASE}/`) && p !== `${PAID_PLAN_BASE}/create`),
-  },
-  { label: "Create Plan", to: `${PAID_PLAN_BASE}/create`, match: (p) => p === `${PAID_PLAN_BASE}/create` },
-  { label: "Subscription Management", to: SUBSCRIPTION_CREATE_PATH, match: (p) => p === SUBSCRIPTION_CREATE_PATH },
-  { label: "Subscription History", to: SUBSCRIPTION_HISTORY_PATH, match: (p) => p === SUBSCRIPTION_HISTORY_PATH },
-  { label: "Additional Features", to: FEATURES_PATH, match: (p) => p === FEATURES_PATH },
-  { label: "Payments", to: PAYMENTS_PATH, match: (p) => p === PAYMENTS_PATH || p.startsWith(`${PAYMENTS_PATH}/`) },
+  { label: "Plans", to: PAID_PLAN_BASE, match: (p) => p === PAID_PLAN_BASE || p.startsWith(`${PAID_PLAN_BASE}/`) },
+  { label: "Subscriptions", to: SUBSCRIPTIONS_PATH, match: (p) => p === SUBSCRIPTIONS_PATH || p.startsWith(`${SUBSCRIPTIONS_PATH}/`) },
+  { label: "Features", to: FEATURES_PATH, match: (p) => p === FEATURES_PATH },
 ];
 
 export default function PlanSidebar() {
@@ -39,7 +30,7 @@ export default function PlanSidebar() {
           backgroundColor: "#2980B9", border: "1px solid #1f5f89", overflowX: "auto",
         }}
       >
-        <Stack direction="row" spacing={1} sx={{ width: "100%", minWidth: ITEMS.length * 150 }}>
+        <Stack direction="row" spacing={1} sx={{ width: "100%", minWidth: ITEMS.length * 130 }}>
           {ITEMS.map((item) => {
             const active = item.match(path);
             return (

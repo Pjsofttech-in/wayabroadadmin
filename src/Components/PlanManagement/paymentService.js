@@ -1,9 +1,6 @@
 import client, { PAYMENTS_API, unwrap } from "./paidPlanClient";
 import { RAZORPAY_KEY_ID } from "./paidPlanConfig";
 
-export const getAllPayments = async () => unwrap(await client.get(PAYMENTS_API));
-export const getPaymentById = async (id) => unwrap(await client.get(`${PAYMENTS_API}/${id}`));
-
 // Razorpay flow (§3.8). Step 1-2: create order.
 export const createOrder = async (payload) => {
   const data = unwrap(await client.post(`${PAYMENTS_API}/create-order`, payload));

@@ -4,7 +4,7 @@ import { Alert, Button, Paper, Stack } from "@mui/material";
 import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined } from "@ant-design/icons";
 import { Popconfirm, Table, message } from "antd";
 import { deletePlan, getAllPlans } from "./planService";
-import { PAID_PLAN_BASE, SUBSCRIPTION_CREATE_PATH } from "./paidPlanConfig";
+import { PAID_PLAN_BASE } from "./paidPlanConfig";
 import { formatINR, formatPlain, getApiError } from "./paidPlanUtils";
 import { PageHeader } from "./PaidPlanUi";
 
@@ -38,29 +38,34 @@ export default function PaidPlanList() {
       message.success("Plan deleted successfully");
     } catch (e) {
       console.error("Failed to delete plan:", e);
-      message.error(getApiError(e, { forbidden: "You do not have permission to delete plans." }));
+      message.error(getApiError(e, { forbidden: "You do not have permission to delete plans.", fallback: "Could not delete the plan. It may be in use." }));
     }
   };
 
   const columns = [
-    { title: "Plan ID", dataIndex: "id", key: "id", width: 90 },
-    { title: "Plan Name", dataIndex: "planName", key: "planName" },
+    { title: "ID", dataIndex: "id", key: "id", width: 70 },
+    {
+      title: "Plan Name", dataIndex: "planName", key: "planName",
+      render: (name, plan) => (
+        <Button size="small" sx={{ textTransform: "none", fontWeight: 600, p: 0 }} onClick={() => navigate(`${PAID_PLAN_BASE}/${plan.id}`)}>{name}</Button>
+      ),
+    },
     { title: "MRP (₹)", dataIndex: "mrp", key: "mrp", render: formatINR },
     { title: "Price (₹)", dataIndex: "price", key: "price", render: formatINR },
     { title: "Discount (%)", dataIndex: "discount", key: "discount", render: (v) => formatPlain(v, "%") },
     { title: "Validity (Months)", dataIndex: "validity", key: "validity", render: (v) => formatPlain(v) },
     {
-      title: "Features", key: "features", width: 100,
+      title: "Features", key: "features", width: 90,
       render: (_, plan) => (Array.isArray(plan.additionalFeatures) ? plan.additionalFeatures.length : 0),
     },
     {
       title: "Actions", key: "actions", width: 150,
       render: (_, plan) => (
         <Stack direction="row" spacing={0.5}>
-          <Button size="small" aria-label={`View ${plan.planName}`} title="View Details" onClick={() => navigate(`${PAID_PLAN_BASE}/${plan.id}`)}><EyeOutlined /></Button>
-          <Button size="small" aria-label={`Edit ${plan.planName}`} title="Edit" onClick={() => navigate(`${PAID_PLAN_BASE}/edit/${plan.id}`)}><EditOutlined /></Button>
+          <Button size="small" aria-label={`View ${plan.planName}`} title="View details and features" onClick={() => navigate(`${PAID_PLAN_BASE}/${plan.id}`)}><EyeOutlined /></Button>
+          <Button size="small" aria-label={`Edit ${plan.planName}`} title="Edit plan" onClick={() => navigate(`${PAID_PLAN_BASE}/edit/${plan.id}`)}><EditOutlined /></Button>
           <Popconfirm title={`Delete ${plan.planName}?`} description="This permanently deletes the plan and its feature assignments." onConfirm={() => remove(plan)} okText="Delete" cancelText="Cancel">
-            <Button size="small" color="error" aria-label={`Delete ${plan.planName}`} title="Delete"><DeleteOutlined /></Button>
+            <Button size="small" color="error" aria-label={`Delete ${plan.planName}`} title="Delete plan"><DeleteOutlined /></Button>
           </Popconfirm>
         </Stack>
       ),
@@ -70,14 +75,9 @@ export default function PaidPlanList() {
   return (
     <Paper sx={{ p: 2, borderRadius: 2 }}>
       <PageHeader
-        title="Paid Plans"
-        subtitle="Plans that control job-posting limits and features for subscribers."
-        actions={(
-          <>
-            <Button variant="outlined" onClick={() => navigate(SUBSCRIPTION_CREATE_PATH)}>Record Subscription</Button>
-            <Button variant="contained" startIcon={<PlusOutlined />} onClick={() => navigate(`${PAID_PLAN_BASE}/create`)}>Create New Plan</Button>
-          </>
-        )}
+        title="Plans"
+        subtitle="Create a plan, assign its features, then record subscriptions for institutes."
+        actions={<Button variant="contained" startIcon={<PlusOutlined />} onClick={() => navigate(`${PAID_PLAN_BASE}/create`)}>Create Plan</Button>}
       />
       {error && <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={load}>Retry</Button>}>{error}</Alert>}
       <Table
@@ -85,7 +85,7 @@ export default function PaidPlanList() {
         columns={columns}
         dataSource={plans}
         loading={loading}
-        locale={{ emptyText: "No plans found" }}
+        locale={{ emptyText: "No plans yet. Click “Create Plan” to add the first one." }}
         pagination={{ pageSize: 10, hideOnSinglePage: true }}
         scroll={{ x: 900 }}
       />

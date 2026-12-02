@@ -8,7 +8,7 @@ import { createFeature, deleteFeature, getAllFeatures, updateFeature } from "./f
 import { getApiError, validateFeatureName } from "./paidPlanUtils";
 import { PageHeader } from "./PaidPlanUi";
 
-// Feature master: list + create/edit dialog + delete (§3.5).
+// Catalogue of features that can be added to plans (create / rename / delete).
 export default function AdditionalFeatureList() {
   const [features, setFeatures] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -46,13 +46,15 @@ export default function AdditionalFeatureList() {
   const save = async (event) => {
     event.preventDefault();
     const validation = validateFeatureName(name);
-    setNameError(validation);
-    if (validation) return;
+    if (validation) { setNameError(validation); return; }
+    const duplicate = features.some((f) => f.id !== editing?.id && (f.name || "").trim().toLowerCase() === name.trim().toLowerCase());
+    if (duplicate) { setNameError("A feature with this name already exists"); return; }
+
     setSaving(true);
     try {
       if (editing) await updateFeature(editing.id, name.trim());
       else await createFeature(name.trim());
-      message.success(`Feature ${editing ? "updated" : "created"} successfully`);
+      message.success(`Feature ${editing ? "updated" : "added"} successfully`);
       setDialogOpen(false);
       await load();
     } catch (e) {
@@ -70,7 +72,7 @@ export default function AdditionalFeatureList() {
       message.success("Feature deleted successfully");
     } catch (e) {
       console.error("Failed to delete feature:", e);
-      message.error(getApiError(e, { fallback: "Could not delete feature. It may be assigned to a plan." }));
+      message.error(getApiError(e, { fallback: "Could not delete feature." }));
     }
   };
 
@@ -81,9 +83,9 @@ export default function AdditionalFeatureList() {
       title: "Actions", key: "actions", width: 120,
       render: (_, feature) => (
         <Stack direction="row" spacing={0.5}>
-          <Button size="small" aria-label={`Edit ${feature.name}`} onClick={() => openDialog(feature)}><EditOutlined /></Button>
-          <Popconfirm title={`Delete ${feature.name}?`} description="Plans using this feature may be affected." onConfirm={() => remove(feature)} okText="Delete" cancelText="Cancel">
-            <Button size="small" color="error" aria-label={`Delete ${feature.name}`}><DeleteOutlined /></Button>
+          <Button size="small" aria-label={`Rename ${feature.name}`} title="Rename" onClick={() => openDialog(feature)}><EditOutlined /></Button>
+          <Popconfirm title={`Delete ${feature.name}?`} description="A feature that is still used by a plan cannot be deleted." onConfirm={() => remove(feature)} okText="Delete" cancelText="Cancel">
+            <Button size="small" color="error" aria-label={`Delete ${feature.name}`} title="Delete"><DeleteOutlined /></Button>
           </Popconfirm>
         </Stack>
       ),
@@ -93,8 +95,8 @@ export default function AdditionalFeatureList() {
   return (
     <Paper sx={{ p: 2, borderRadius: 2 }}>
       <PageHeader
-        title="Additional Features"
-        subtitle="Master list of features that can be assigned to paid plans."
+        title="Features"
+        subtitle="Features you add here can be assigned to any plan from the plan's page."
         actions={<Button variant="contained" startIcon={<PlusOutlined />} onClick={() => openDialog()}>Add Feature</Button>}
       />
       {error && <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={load}>Retry</Button>}>{error}</Alert>}
@@ -103,12 +105,12 @@ export default function AdditionalFeatureList() {
         columns={columns}
         dataSource={features}
         loading={loading}
-        locale={{ emptyText: "No features found" }}
+        locale={{ emptyText: "No features yet. Click “Add Feature” to create one." }}
         pagination={{ pageSize: 10, hideOnSinglePage: true }}
       />
       <Dialog open={dialogOpen} onClose={saving ? undefined : () => setDialogOpen(false)} fullWidth maxWidth="xs">
         <form onSubmit={save} noValidate>
-          <DialogTitle>{editing ? "Edit Feature" : "Add Feature"}</DialogTitle>
+          <DialogTitle>{editing ? "Rename Feature" : "Add Feature"}</DialogTitle>
           <DialogContent>
             <TextField
               autoFocus fullWidth required size="small" margin="dense" label="Feature Name"

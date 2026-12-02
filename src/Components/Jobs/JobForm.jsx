@@ -174,14 +174,7 @@ export default function JobForm() {
   );
 
   const activeCountries = useMemo(
-    () =>
-      settings.country
-        .filter(isActive)
-        .sort((a, b) =>
-          getName(a).trim().localeCompare(getName(b).trim(), undefined, {
-            sensitivity: "base",
-          })
-        ),
+    () => settings.country.filter(isActive),
     [settings.country]
   );
 
@@ -204,11 +197,7 @@ export default function JobForm() {
 
     setSettings((previous) => ({
       ...previous,
-      country: [...refreshedCountries].sort((a, b) =>
-        getName(a).trim().localeCompare(getName(b).trim(), undefined, {
-          sensitivity: "base",
-        })
-      ),
+      country: refreshedCountries,
     }));
 
     if (matchingCountry && isActive(matchingCountry)) {

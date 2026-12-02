@@ -1,22 +1,19 @@
-import client, { unwrap } from "./paidPlanClient";
+import client, { authParams, unwrap } from "./paidPlanClient";
 
-// ---- Additional Feature master (§3.5) ----
+// ---- Additional Feature master ----
 export const getAllFeatures = async () => unwrap(await client.get("/getAllLayerAddFeature"));
-export const getFeatureById = async (id) => unwrap(await client.get(`/getLayerAddFeature/${id}`));
 export const createFeature = async (name) => unwrap(await client.post("/additionalLayerFeature", { name }));
 export const updateFeature = async (id, name) => unwrap(await client.put(`/updateLayerAddFeature/${id}`, { name }));
 export const deleteFeature = async (id) => unwrap(await client.delete(`/deleteLayerAddFeature/${id}`));
 
-// ---- Feature assignment to plans (§3.6, PlanAdditionalFeatureController) ----
+// ---- Features of one plan ----
+// Returns [{ planId, planName, addFeatureId, addFeatureName, enabled }].
+// (The plan DTO itself only carries feature names, without ids, so the detail page uses this.)
 export const getFeaturesByPlanId = async (planId) =>
   unwrap(await client.get(`/getAdditionalFeatureByPlanId/${planId}`));
 
-// featureEnableMap: { "<featureId>": true|false }
-export const assignFeaturesToPlan = async (planId, featureEnableMap) =>
-  unwrap(await client.post("/assignAdditionalFeatureToPlan", { planId, featureEnableMap }));
-
-export const toggleFeatureValue = async (id, { planId, featureId, enabled }) =>
-  unwrap(await client.put(`/updateAdditionalFeatureValue/${id}`, null, { params: { planId, featureId, enabled } }));
-
-export const removeFeatureFromPlan = async (id) =>
-  unwrap(await client.delete(`/deleteAdditionalFeatureValue/${id}`));
+// Single write path for every feature change (assign, enable/disable, remove). The backend
+// makes the plan's features exactly match the map { "<featureId>": enabled } in one
+// transaction and checks the caller's permission, so partial updates cannot drift.
+export const syncPlanFeatures = async (planId, featureEnableMap) =>
+  unwrap(await client.put("/updateAdditionalFeatureToAbroadPlan", { planId, featureEnableMap }, { params: authParams() }));
