@@ -165,18 +165,30 @@ export default function JobForm() {
     [settings.role, form.sectorId]
   );
 
-  const locations = useMemo(
-    () => settings.location.filter((location) => {
-      const countryId = getCountryId(location);
-      return !form.countryId || String(countryId) === String(form.countryId);
-    }),
-    [settings.location, form.countryId]
-  );
+const activeCountries = useMemo(
+  () =>
+    settings.country
+      .filter(isActive)
+      .slice()
+      .sort((a, b) =>
+        getName(a).localeCompare(getName(b), undefined, { sensitivity: "base" })
+      ),
+  [settings.country]
+);
 
-  const activeCountries = useMemo(
-    () => settings.country.filter(isActive),
-    [settings.country]
-  );
+const locations = useMemo(
+  () =>
+    settings.location
+      .filter((location) => {
+        const countryId = getCountryId(location);
+        return !form.countryId || String(countryId) === String(form.countryId);
+      })
+      .slice()
+      .sort((a, b) =>
+        getName(a).localeCompare(getName(b), undefined, { sensitivity: "base" })
+      ),
+  [settings.location, form.countryId]
+);
 
   const setField = (field, value) =>
     setForm((previous) => ({ ...previous, [field]: value }));
