@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
+  Alert,
   Box,
   Button,
   CircularProgress,
@@ -7,13 +8,13 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { Tag } from "antd";
+import { Tag, message } from "antd";
 import { AddCircleOutlineRounded } from "@mui/icons-material";
+import { addJobFollowUp, getJobFollowUps } from "./JobService";
 
 // Follow-up status options — mirrors the Job Inquiry STATUSES so the admin
-// uses the same vocabulary they already know.
-// NOTE FOR BACKEND DEVELOPER: When the follow-up API is ready, the "status"
-// field saved per follow-up entry should accept these string values.
+// uses the same vocabulary they already know. The backend stores the status of a
+// follow-up as plain text (max 30 characters), so these values are sent as they are.
 const FOLLOWUP_STATUS_OPTIONS = [
   { value: "PENDING",      label: "Pending",         tag: "gold"       },
   { value: "INTERESTED",   label: "Interested",       tag: "cyan"       },
@@ -87,22 +88,40 @@ const getFollowUpTagColor = (statusValue) =>
 const getFollowUpStatusLabel = (statusValue) =>
   FOLLOWUP_STATUS_OPTIONS.find((o) => o.value === statusValue)?.label || statusValue || "-";
 
+// The backend reports some errors (validation, "not found") as HTTP 500 with a
+// technical message such as:   400 BAD_REQUEST "Remark is required"
+// or a long "Validation failed ... default message [Remark is required]" text.
+// This pulls the readable part out so the admin sees a clear message.
+const getFollowUpError = (error, fallback) => {
+  if (!error?.response) return "Cannot reach the server. Check your connection and try again.";
+  if (error.response.status === 403) {
+    return "You do not have permission to perform this follow-up action.";
+  }
+  const raw = String(error.response.data?.message || "");
+  const fieldMessages = [...raw.matchAll(/default message \[([^\]]+)\]/g)].map((m) => m[1]);
+  if (fieldMessages.length) return fieldMessages[fieldMessages.length - 1];
+  const reason = raw.match(/^\d{3}\s+[A-Z_]+\s+"(.+)"$/);
+  if (reason) return reason[1];
+  return raw && raw.length <= 160 && !raw.startsWith("Validation failed") ? raw : fallback;
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
 // JobFollowUps
 //
 // Props:
-//   applicationId  — the job application / inquiry ID (Long)
+//   applicationId  — the job application ID (Long)
 //   isBranch       — boolean; branch users cannot add follow-ups
 //
-// Backend integration (TODO — to be wired once the API is ready):
-//   • Fetch   : GET  /job-applications/{applicationId}/followups
-//   • Add     : POST /job-applications/{applicationId}/followups
-//               body: { status, callCount, remark }
-//               response: { id, status, callCount, remark, createdAt, createdByEmail }
+// Backend (JobFollowUpController, role + email are sent by JobService):
+//   • Fetch : GET  /job-applications/admin/{applicationId}/followups   (newest first)
+//   • Add   : POST /job-applications/admin/{applicationId}/followups
+//             body: { status, callCount, remark }   (status and remark are required)
+//             response: { id, status, callCount, remark, createdAt, createdByEmail, createdByRole }
 // ─────────────────────────────────────────────────────────────────────────────
 const JobFollowUps = ({ applicationId, isBranch }) => {
-  // ── local follow-up list (frontend-only until API is ready) ──────────────
   const [followUps, setFollowUps] = useState([]);
+  const [loading, setLoading]     = useState(false);
+  const [loadError, setLoadError] = useState("");
 
   // ── form state ────────────────────────────────────────────────────────────
   const [status, setStatus]       = useState("PENDING");
@@ -111,6 +130,35 @@ const JobFollowUps = ({ applicationId, isBranch }) => {
   const [remarkError, setRemarkError] = useState("");
   const [saving, setSaving]       = useState(false);
 
+  // ── load the saved follow-ups ─────────────────────────────────────────────
+  const loadFollowUps = useCallback(async (isCurrent = () => true) => {
+    if (!applicationId) {
+      setFollowUps([]);
+      return;
+    }
+    setLoading(true);
+    setLoadError("");
+    try {
+      const data = await getJobFollowUps(applicationId);
+      if (!isCurrent()) return;
+      setFollowUps(Array.isArray(data) ? data : []);
+    } catch (e) {
+      if (!isCurrent()) return;
+      setFollowUps([]);
+      setLoadError(getFollowUpError(e, "Could not load follow-ups."));
+    } finally {
+      if (isCurrent()) setLoading(false);
+    }
+  }, [applicationId]);
+
+  useEffect(() => {
+    let active = true;
+    loadFollowUps(() => active);
+    return () => {
+      active = false;
+    };
+  }, [loadFollowUps]);
+
   // ── handlers ──────────────────────────────────────────────────────────────
   const handleRemarkChange = (e) => {
     setRemark(e.target.value);
@@ -118,49 +166,32 @@ const JobFollowUps = ({ applicationId, isBranch }) => {
   };
 
   const handleAdd = async () => {
+    if (!applicationId) return;
     if (!remark.trim()) {
       setRemarkError("Remark is required to add a follow-up.");
       return;
     }
 
-    const newEntry = {
-      // Temporary frontend-only ID — will be replaced by real ID from API response
-      id: `temp-${Date.now()}`,
-      status,
-      callCount,
-      remark: remark.trim(),
-      // Store as ISO string; display formatted via formatFollowUpDate
-      createdAt: new Date().toISOString(),
-      // Will come from session once backend is wired
-      createdByEmail: sessionStorage.getItem("email") || "-",
-    };
-
-    // ── Optimistic UI: insert at top (newest first) ───────────────────────
-    setFollowUps((prev) => [newEntry, ...prev]);
-
-    // ── Reset form ────────────────────────────────────────────────────────
-    setStatus("PENDING");
-    setCallCount("Call 1");
-    setRemark("");
-    setRemarkError("");
-
-    // ── TODO: replace this block with actual API call when backend is ready ─
-    // setSaving(true);
-    // try {
-    //   const saved = await addJobFollowUp(applicationId, { status, callCount, remark: remark.trim() });
-    //   // Replace optimistic entry with real response
-    //   setFollowUps((prev) =>
-    //     prev.map((f) => (f.id === newEntry.id ? saved : f))
-    //   );
-    //   message.success("Follow-up added.");
-    // } catch (e) {
-    //   // Rollback optimistic entry on failure
-    //   setFollowUps((prev) => prev.filter((f) => f.id !== newEntry.id));
-    //   message.error("Could not save follow-up. Please try again.");
-    // } finally {
-    //   setSaving(false);
-    // }
-    // ─────────────────────────────────────────────────────────────────────
+    setSaving(true);
+    try {
+      const saved = await addJobFollowUp(applicationId, {
+        status,
+        callCount,
+        remark: remark.trim(),
+      });
+      // The server returns the saved entry (with its real id, time and author).
+      setFollowUps((prev) => [saved, ...prev]);
+      setStatus("PENDING");
+      setCallCount("Call 1");
+      setRemark("");
+      setRemarkError("");
+      message.success("Follow-up added.");
+    } catch (e) {
+      // Keep what the admin typed so nothing is lost; they can fix it and retry.
+      message.error(getFollowUpError(e, "Could not save the follow-up. Please try again."));
+    } finally {
+      setSaving(false);
+    }
   };
 
   // ── render ────────────────────────────────────────────────────────────────
@@ -231,7 +262,7 @@ const JobFollowUps = ({ applicationId, isBranch }) => {
           <Button
             variant="contained"
             onClick={handleAdd}
-            disabled={saving || !remark.trim()}
+            disabled={saving || !remark.trim() || !applicationId}
             startIcon={
               saving
                 ? <CircularProgress size={16} color="inherit" />
@@ -258,6 +289,20 @@ const JobFollowUps = ({ applicationId, isBranch }) => {
         Follow-up History
       </Typography>
 
+      {loadError && (
+        <Alert
+          severity="error"
+          sx={{ mb: 1 }}
+          action={
+            <Button color="inherit" size="small" onClick={() => loadFollowUps()}>
+              Retry
+            </Button>
+          }
+        >
+          {loadError}
+        </Alert>
+      )}
+
       <Box sx={{ overflowX: "auto" }}>
         <table
           style={{
@@ -280,10 +325,17 @@ const JobFollowUps = ({ applicationId, isBranch }) => {
             </tr>
           </thead>
           <tbody>
-            {followUps.length === 0 ? (
+            {loading ? (
               <tr>
                 <td colSpan={6} style={styles.noData}>
-                  No follow-ups recorded yet.
+                  <CircularProgress size={16} sx={{ mr: 1, verticalAlign: "middle" }} />
+                  Loading follow-ups…
+                </td>
+              </tr>
+            ) : followUps.length === 0 ? (
+              <tr>
+                <td colSpan={6} style={styles.noData}>
+                  {loadError ? "Follow-ups could not be loaded." : "No follow-ups recorded yet."}
                 </td>
               </tr>
             ) : (
@@ -308,6 +360,11 @@ const JobFollowUps = ({ applicationId, isBranch }) => {
                   <td style={{ ...styles.td, maxWidth: 320 }}>{entry.remark}</td>
                   <td style={{ ...styles.td, whiteSpace: "nowrap" }}>
                     {entry.createdByEmail || "-"}
+                    {entry.createdByRole && (
+                      <Typography component="div" variant="caption" color="text.secondary">
+                        {entry.createdByRole}
+                      </Typography>
+                    )}
                   </td>
                 </tr>
               ))

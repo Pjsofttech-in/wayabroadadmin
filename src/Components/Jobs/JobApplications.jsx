@@ -51,10 +51,6 @@ import JobFollowUps from "./JobFollowUps";
 
 // "value" must match com.abroad.Enum.JobApplicationStatus in the backend.
 // Only the labels shown to the admin use the "inquiry" wording.
-//
-// RINGING and SWITCH_OFF are frontend-ready. Backend developer must add these
-// two values to the JobApplicationStatus enum before status updates for them
-// will succeed. Until then, selecting them in the UI will show an API error.
 const STATUSES = [
   { value: "PENDING",     label: "Pending",        tag: "gold",       color: "#D49A16", icon: <PendingActionsRounded />   },
   { value: "INTERESTED",  label: "Interested",      tag: "cyan",       color: "#17A2B8", icon: <StarBorderRounded />       },
@@ -65,7 +61,7 @@ const STATUSES = [
   { value: "PROCESS_2",   label: "DND",             tag: "purple",     color: "#9B59B6", icon: <LooksTwoRounded />         },
   { value: "PROCESS_1",   label: "In Process",      tag: "processing", color: "#7654B8", icon: <LooksOneRounded />         },
   { value: "SELECTED",    label: "Selected",        tag: "green",      color: "#29965A", icon: <ThumbUpAltRounded />       },
-  // ── New statuses — backend enum RINGING + SWITCH_OFF must be added ──────
+  // RINGING and SWITCH_OFF exist in the backend enum.
   { value: "RINGING",     label: "Ringing",         tag: "lime",       color: "#7CB305", icon: <PhoneInTalkRounded />      },
   { value: "SWITCH_OFF",  label: "Switch Off",      tag: "default",    color: "#8C8C8C", icon: <PhoneDisabledRounded />    },
 ];

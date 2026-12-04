@@ -157,3 +157,22 @@ export async function createJobApplication(formData) {
   });
   return unwrap(response);
 }
+
+// Follow-ups of a job application (JobFollowUpController):
+//   GET  /job-applications/admin/{id}/followups  -> [{ id, status, callCount, remark, createdAt, createdByEmail, createdByRole }] (newest first)
+//   POST /job-applications/admin/{id}/followups  body { status, callCount, remark } -> the saved follow-up (201)
+export async function getJobFollowUps(applicationId) {
+  const response = await axiosInstance.get(`/job-applications/admin/${applicationId}/followups`, {
+    params: withAuth(),
+  });
+  return unwrap(response);
+}
+
+export async function addJobFollowUp(applicationId, { status, callCount, remark }) {
+  const response = await axiosInstance.post(
+    `/job-applications/admin/${applicationId}/followups`,
+    { status, callCount, remark },
+    { params: withAuth() },
+  );
+  return unwrap(response);
+}

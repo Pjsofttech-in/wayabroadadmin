@@ -269,9 +269,7 @@ const Sidebar = memo(({ open, toggleSidebar }) => {
                             onClick={() => handleNavigation(child.segment)}
                             sx={{
                               pl: 5,
-                              py: 0.7,
                               color: "white",
-                              borderRadius: 2,
                               backgroundColor: childActive ? "rgba(255,255,255,0.2)" : "transparent",
                               borderRadius: 1.5,
                               mx: 0.75,

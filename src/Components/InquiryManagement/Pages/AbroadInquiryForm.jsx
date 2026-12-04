@@ -852,7 +852,6 @@ export default function AbroadInquiryForm() {
         hasPassport: form.hasPassport || null,
         passportNo: form.passportNo || null,
         conductBy: form.conductBy || null,
-        staffName: form.staffName || null,
         staffName: selectedStaffName,
 
         // System Fields
@@ -898,7 +897,6 @@ export default function AbroadInquiryForm() {
         document1: document1,
         document2: document2,
         conductBy: form.conductBy, // Add Conducted By to submission
-        staffName: form.staffName || null,
         staffName: selectedStaffName,
         // Add any additional fields that should be in the enquiry
         enquiry_date: new Date().toISOString().split("T")[0],

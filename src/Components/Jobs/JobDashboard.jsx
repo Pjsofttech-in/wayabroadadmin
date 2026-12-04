@@ -41,6 +41,8 @@ import {
   LooksTwoRounded,
   PauseCircleOutlineRounded,
   PendingActionsRounded,
+  PhoneDisabledRounded,
+  PhoneInTalkRounded,
   PersonAddAlt1,
   PlaylistAddCheckRounded,
   Print,
@@ -67,6 +69,8 @@ const APPLICATION_STATUSES = [
   { value: "PROCESS_2", label: "Process 2", color: "#9B59B6" },
   { value: "APPLY_LATER", label: "Apply Later", color: "#E67E22" },
   { value: "SELECTED", label: "Selected", color: "#29965A" },
+  { value: "RINGING", label: "Ringing", color: "#7CB305" },
+  { value: "SWITCH_OFF", label: "Switch Off", color: "#8C8C8C" },
 ];
 const STATUS_META = Object.fromEntries(APPLICATION_STATUSES.map((s) => [s.value, s]));
 
@@ -958,6 +962,8 @@ export default function JobDashboard() {
     { title: "Process 2", value: statusCount("PROCESS_2"), icon: <LooksTwoRounded />, color: "#9B59B6", loading, onClick: goApplications },
     { title: "Apply Later", value: statusCount("APPLY_LATER"), icon: <WatchLaterRounded />, color: "#E67E22", loading, onClick: goApplications },
     { title: "Selected", value: statusCount("SELECTED"), icon: <ThumbUpAltRounded />, color: "#29965A", loading, onClick: goApplications },
+    { title: "Ringing", value: statusCount("RINGING"), icon: <PhoneInTalkRounded />, color: "#7CB305", loading, onClick: goApplications },
+    { title: "Switch Off", value: statusCount("SWITCH_OFF"), icon: <PhoneDisabledRounded />, color: "#8C8C8C", loading, onClick: goApplications },
     {
       title: "Selection Rate",
       value: activeApplications ? round1((statusCount("SELECTED") / activeApplications) * 100) : activeApplications === 0 ? 0 : null,

@@ -1559,7 +1559,6 @@ export default function CourseFinder() {
                     sx={{
                       height: '34px',
                       borderRadius: '7px',
-                      fontWeight: 600,
                       borderColor: '#fdba74',
                       color: '#9a3412',
                       backgroundColor: '#fff7ed',
