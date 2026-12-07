@@ -19,6 +19,7 @@ const EMPTY_FORM = {
   countryId: "",
   locationId: "",
   workTypeId: "",
+  collarTypeId: "",
   experienceLevel: "",
   salary: "",
   currencyId: "",
@@ -29,7 +30,7 @@ const EMPTY_FORM = {
 
 const SETTING_TYPES = [
   "education", "sector", "role", "currency", "jobType",
-  "location", "country", "workType",
+  "location", "country", "workType", "collarType",
 ];
 
 const asArray = (value) => {
@@ -82,7 +83,7 @@ export default function JobForm() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [settings, setSettings] = useState({
     education: [], sector: [], role: [], currency: [],
-    jobType: [], location: [], country: [], workType: [],
+    jobType: [], location: [], country: [], workType: [], collarType: [],
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -135,6 +136,7 @@ export default function JobForm() {
             countryId: idString(job.countryId ?? getCountryId(selectedLocation)),
             locationId: idString(job.locationId),
             workTypeId: idString(job.workTypeId),
+            collarTypeId: idString(job.collarTypeId),
             experienceLevel: job.experienceLevel ?? "",
             salary: idString(job.salary),
             currencyId: idString(job.currencyId),
@@ -293,7 +295,7 @@ const locations = useMemo(
 
     const requiredFields = [
       "jobTitle", "educationId", "sectorId", "jobRoleId", "openings",
-      "countryId", "locationId", "workTypeId", "experienceLevel",
+      "countryId", "locationId", "workTypeId", "collarTypeId", "experienceLevel",
       "salary", "currencyId", "jobTypeId",
     ];
 
@@ -305,7 +307,7 @@ const locations = useMemo(
 
     const numericIds = [
       "educationId", "sectorId", "jobRoleId", "locationId",
-      "workTypeId", "currencyId", "jobTypeId",
+      "workTypeId", "collarTypeId", "currencyId", "jobTypeId",
     ];
     if (numericIds.some((field) => !Number.isInteger(Number(form[field])) || Number(form[field]) <= 0)) {
       setError("One or more selected Job Settings are invalid. Refresh Job Settings and select valid options.");
@@ -336,6 +338,7 @@ const locations = useMemo(
       currencyId: Number(form.currencyId),
       jobTypeId: Number(form.jobTypeId),
       workTypeId: Number(form.workTypeId),
+      collarTypeId: Number(form.collarTypeId),
       experienceLevel: form.experienceLevel.trim(),
       description: form.description.trim(),
       active: Boolean(form.active),
@@ -589,6 +592,9 @@ const fieldSx = {
                 </Box>
                 <Box sx={fieldBox(190)}>
                   {renderSettingSelect("workTypeId", "Work Type", settings.workType)}
+                </Box>
+                <Box sx={fieldBox(190)}>
+                  {renderSettingSelect("collarTypeId", "Collar Type", settings.collarType)}
                 </Box>
               </Box>
             </Box>

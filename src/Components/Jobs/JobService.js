@@ -18,34 +18,49 @@ export const JOB_SETTING_RESOURCES = {
   location: "/admin/job-settings/location",
   country: "/admin/job-settings/country",
   workType: "/admin/job-settings/work-type",
+  collarType: "/admin/job-settings/job-collar-type",
+};
+
+// The Collar Type entity names its flag "isActive" (every other setting uses "active").
+// These adapters let the rest of the UI keep using "active" for all setting types.
+const fromApiSetting = (type, item) =>
+  type === "collarType" && item && typeof item === "object" && !Array.isArray(item)
+    ? { ...item, active: item.active ?? item.isActive }
+    : item;
+const fromApiSettings = (type, data) =>
+  Array.isArray(data) ? data.map((item) => fromApiSetting(type, item)) : data;
+const toApiSetting = (type, data) => {
+  if (type !== "collarType" || !data || typeof data !== "object") return data;
+  const { active, ...rest } = data;
+  return { ...rest, isActive: Boolean(active) };
 };
 
 export async function getJobSettings(type, extraParams = {}) {
   const path = JOB_SETTING_RESOURCES[type];
   if (!path) throw new Error(`Unsupported job setting: ${type}`);
   const response = await axiosInstance.get(path, { params: withAuth(extraParams) });
-  return unwrap(response);
+  return fromApiSettings(type, unwrap(response));
 }
 
 export async function getJobSettingById(type, id) {
   const path = JOB_SETTING_RESOURCES[type];
   if (!path) throw new Error(`Unsupported job setting: ${type}`);
   const response = await axiosInstance.get(`${path}/${id}`, { params: withAuth() });
-  return unwrap(response);
+  return fromApiSetting(type, unwrap(response));
 }
 
 export async function createJobSetting(type, data, extraParams = {}) {
   const path = JOB_SETTING_RESOURCES[type];
   if (!path) throw new Error(`Unsupported job setting: ${type}`);
-  const response = await axiosInstance.post(path, data, { params: withAuth(extraParams) });
-  return unwrap(response);
+  const response = await axiosInstance.post(path, toApiSetting(type, data), { params: withAuth(extraParams) });
+  return fromApiSetting(type, unwrap(response));
 }
 
 export async function updateJobSetting(type, id, data, extraParams = {}) {
   const path = JOB_SETTING_RESOURCES[type];
   if (!path) throw new Error(`Unsupported job setting: ${type}`);
-  const response = await axiosInstance.put(`${path}/${id}`, data, { params: withAuth(extraParams) });
-  return unwrap(response);
+  const response = await axiosInstance.put(`${path}/${id}`, toApiSetting(type, data), { params: withAuth(extraParams) });
+  return fromApiSetting(type, unwrap(response));
 }
 
 export async function deleteJobSetting(type, id) {

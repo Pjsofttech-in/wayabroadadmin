@@ -26,6 +26,7 @@ const EMPTY_FILTERS = {
   countryName: "",     
   jobTypeId: "",
   workTypeId: "",
+  collarTypeId: "",
   minExperience: "",
   maxExperience: "",
   minSalary: "",
@@ -33,7 +34,7 @@ const EMPTY_FILTERS = {
   active: "",
 };
 
-const SETTING_TYPES = ["education", "sector", "role", "country", "jobType", "workType"];
+const SETTING_TYPES = ["education", "sector", "role", "country", "jobType", "workType", "collarType"];
 
 function unwrapPayload(response) {
   return response?.data ?? response;
@@ -221,7 +222,7 @@ export default function JobList() {
   const [salaryBounds] = useState([0, 5000000]);
   const [experienceBounds] = useState([0, 30]);
   const [settings, setSettings] = useState({
-    education: [], sector: [], role: [], country: [], jobType: [], workType: [],
+    education: [], sector: [], role: [], country: [], jobType: [], workType: [], collarType: [],
   });
   const [loading, setLoading] = useState(false);
   const [settingsLoading, setSettingsLoading] = useState(false);
@@ -299,6 +300,7 @@ export default function JobList() {
         jobRoleId:   nextFilters.jobRoleId   ? Number(nextFilters.jobRoleId)   : undefined,
         jobTypeId:   nextFilters.jobTypeId   ? Number(nextFilters.jobTypeId)   : undefined,
         workTypeId:  nextFilters.workTypeId  ? Number(nextFilters.workTypeId)  : undefined,
+        collarTypeId: nextFilters.collarTypeId ? Number(nextFilters.collarTypeId) : undefined,
         minSalary:   nextFilters.minSalary   ? Number(nextFilters.minSalary)   : undefined,
         maxSalary:   nextFilters.maxSalary   ? Number(nextFilters.maxSalary)   : undefined,
         active:      nextFilters.active !== "" ? nextFilters.active : undefined,
@@ -517,6 +519,7 @@ export default function JobList() {
     filters.countryId,   // countryName is derived — count only once
     filters.jobTypeId,
     filters.workTypeId,
+    filters.collarTypeId,
     filters.active,
     filters.minExperience !== "" || filters.maxExperience !== "" ? "range" : "",
     filters.minSalary !== "" || filters.maxSalary !== "" ? "range" : "",
@@ -599,6 +602,7 @@ export default function JobList() {
     { title: "Country",    dataIndex: "countryName",     key: "countryName",    width: 100, ellipsis: true, responsive: ["sm"],  render: text },
     { title: "Location",   dataIndex: "locationName",    key: "locationName",   width: 110, ellipsis: true, responsive: ["md"],  render: text },
     { title: "Work Type",  dataIndex: "workTypeName",    key: "workTypeName",   width: 95,  ellipsis: true, responsive: ["lg"],  render: text },
+    { title: "Collar Type", dataIndex: "collarTypeName",  key: "collarTypeName", width: 105, ellipsis: true, responsive: ["lg"],  render: text },
     { title: "Experience", dataIndex: "experienceLevel", key: "experienceLevel",width: 100, ellipsis: true, responsive: ["xl"],  render: text },
     {
       title: "Salary", key: "salary", width: 110, ellipsis: true, responsive: ["md"],
@@ -787,6 +791,7 @@ export default function JobList() {
         {countryFilter}
         {selectFilter("jobTypeId", "Job Type", settings.jobType)}
         {selectFilter("workTypeId", "Work Type", settings.workType)}
+        {selectFilter("collarTypeId", "Collar Type", settings.collarType)}
         {selectFilter("active", "Status", [
           { id: "true", name: "Active" },
           { id: "false", name: "Inactive" },

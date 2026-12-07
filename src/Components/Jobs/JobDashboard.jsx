@@ -88,6 +88,7 @@ const JOB_DIMENSIONS = [
   { key: "location", label: "Location", field: "locationName" },
   { key: "jobType", label: "Job Type", field: "jobTypeName" },
   { key: "workType", label: "Work Type", field: "workTypeName" },
+  { key: "collarType", label: "Collar Type", field: "collarTypeName" },
   { key: "education", label: "Education", field: "educationName" },
   { key: "role", label: "Job Role", field: "jobRoleName" },
 ];

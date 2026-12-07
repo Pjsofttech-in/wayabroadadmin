@@ -10,7 +10,7 @@ import { getJobById, getJobSettings, updateJob } from "./JobService";
 
 const SETTING_TYPES = [
   "education", "sector", "role", "currency", "jobType",
-  "location", "country", "workType",
+  "location", "country", "workType", "collarType",
 ];
 
 const asArray = (value) => {
@@ -157,6 +157,7 @@ export default function JobDetailDialog({ open, job, canEdit = false, onClose, o
       countryId: idString(record.countryId ?? getCountryId(selectedLocation)),
       locationId: idString(record.locationId),
       workTypeId: idString(record.workTypeId),
+      collarTypeId: idString(record.collarTypeId),
       experienceLevel: record.experienceLevel ?? "",
       salary: idString(record.salary),
       currencyId: idString(record.currencyId),
@@ -242,7 +243,7 @@ export default function JobDetailDialog({ open, job, canEdit = false, onClose, o
 
     const requiredFields = [
       "jobTitle", "educationId", "sectorId", "jobRoleId", "openings",
-      "countryId", "locationId", "workTypeId", "experienceLevel",
+      "countryId", "locationId", "workTypeId", "collarTypeId", "experienceLevel",
       "salary", "currencyId", "jobTypeId",
     ];
     if (requiredFields.some((field) => String(form[field] ?? "").trim() === "") ||
@@ -253,7 +254,7 @@ export default function JobDetailDialog({ open, job, canEdit = false, onClose, o
 
     const numericIds = [
       "educationId", "sectorId", "jobRoleId", "locationId",
-      "workTypeId", "currencyId", "jobTypeId",
+      "workTypeId", "collarTypeId", "currencyId", "jobTypeId",
     ];
     if (numericIds.some((field) => !Number.isInteger(Number(form[field])) || Number(form[field]) <= 0)) {
       setError("One or more selected options are invalid. Reopen the job and select valid options.");
@@ -282,6 +283,7 @@ export default function JobDetailDialog({ open, job, canEdit = false, onClose, o
       currencyId: Number(form.currencyId),
       jobTypeId: Number(form.jobTypeId),
       workTypeId: Number(form.workTypeId),
+      collarTypeId: Number(form.collarTypeId),
       experienceLevel: form.experienceLevel.trim(),
       description: form.description.trim(),
       active: Boolean(form.active),
@@ -338,6 +340,7 @@ export default function JobDetailDialog({ open, job, canEdit = false, onClose, o
       <Field label="Country">{show(data.countryName)}</Field>
       <Field label="Location">{show(data.locationName)}</Field>
       <Field label="Work Type">{show(data.workTypeName)}</Field>
+      <Field label="Collar Type">{show(data.collarTypeName)}</Field>
       <Field label="Salary">
         {`${data.currencyName || ""} ${data.salary ?? "-"}`.trim()}
       </Field>
@@ -384,6 +387,7 @@ export default function JobDetailDialog({ open, job, canEdit = false, onClose, o
       {renderSelect("countryId", "Country", settings.country, { onChange: handleCountryChange })}
       {renderSelect("locationId", "Location", locations, { disabled: !form.countryId })}
       {renderSelect("workTypeId", "Work Type", settings.workType)}
+      {renderSelect("collarTypeId", "Collar Type", settings.collarType)}
       <TextField
         size="small" fullWidth required label="Salary" sx={requiredStar}
         value={form.salary} disabled={saving}

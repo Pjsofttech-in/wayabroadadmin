@@ -19,7 +19,11 @@ const TYPES = [
   { key: "country", label: "Country" },
   { key: "location", label: "Location", parentLabel: "Country" },
   { key: "workType", label: "Work Type" },
+  { key: "collarType", label: "Collar Type" },
 ];
+
+// Backend column limits (Collar Type name is VARCHAR(20)).
+const NAME_MAX_LENGTH = { collarType: 20 };
 
 const emptyForm = { name: "", active: true, parentId: "" };
 const recordName = (type, record) => type === "location"
@@ -256,7 +260,7 @@ export default function JobSettings() {
                 autoFocus fullWidth required label={`${currentLabel} Name`}
                 value={form.name}
                 onChange={(e) => setForm((previous) => ({ ...previous, name: e.target.value }))}
-                inputProps={{ maxLength: 255 }}
+                inputProps={{ maxLength: NAME_MAX_LENGTH[activeType] ?? 255 }}
               />
               {["role", "location"].includes(activeType) && (
                 <TextField
