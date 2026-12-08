@@ -4,7 +4,7 @@ import { Alert, Box, Button, CircularProgress, Grid, Paper, TextField } from "@m
 import { message } from "antd";
 import { createPlan, getPlanById, updatePlan } from "./planService";
 import { PAID_PLAN_BASE } from "./paidPlanConfig";
-import { findUnsavedPlanFields, formatINR, getApiError, isBlank, priceAfterDiscount, toNumberOrNull, validatePlan } from "./paidPlanUtils";
+import { calcDiscountPercent, findUnsavedPlanFields, getApiError, isBlank, toNumberOrNull, validatePlan } from "./paidPlanUtils";
 import { PageHeader } from "./PaidPlanUi";
 
 const EMPTY = { planName: "", mrp: "", price: "", discount: "", validity: "" };
@@ -35,7 +35,7 @@ export default function PaidPlanForm({ mode = "create" }) {
           planName: plan?.planName ?? "",
           mrp: plan?.mrp ?? "",
           price: plan?.price ?? "",
-          discount: plan?.discount ?? "",
+          discount: "",
           validity: plan?.validity ?? "",
         });
       } catch (e) {
@@ -48,6 +48,9 @@ export default function PaidPlanForm({ mode = "create" }) {
     return () => { cancelled = true; };
   }, [id, isEdit]);
 
+  // Discount % follows MRP and Final Price (read-only for the admin).
+  const discount = calcDiscountPercent(values.mrp, values.price);
+
   const setField = (field) => (event) => {
     setValues((previous) => ({ ...previous, [field]: event.target.value }));
     if (errors[field]) setErrors((previous) => ({ ...previous, [field]: undefined }));
@@ -55,7 +58,8 @@ export default function PaidPlanForm({ mode = "create" }) {
 
   const submit = async (event) => {
     event.preventDefault();
-    const found = validatePlan(values);
+    // Discount is never typed in: it is always calculated from MRP and Price.
+    const found = validatePlan({ ...values, discount: discountText });
     setErrors(found);
     if (Object.keys(found).length) return;
 
@@ -64,7 +68,7 @@ export default function PaidPlanForm({ mode = "create" }) {
       planName: values.planName.trim(),
       mrp: Number(values.mrp),
       price: isBlank(values.price) ? null : toNumberOrNull(values.price),
-      discount: isBlank(values.discount) ? null : toNumberOrNull(values.discount),
+      discount: discount,
       validity: isBlank(values.validity) ? null : toNumberOrNull(values.validity),
     };
 
@@ -94,7 +98,7 @@ export default function PaidPlanForm({ mode = "create" }) {
   };
 
   const disabled = saving || Boolean(loadError);
-  const suggested = priceAfterDiscount(values.mrp, values.discount);
+  const discountText = discount === null ? "" : String(discount);
 
   return (
     <Paper sx={{ p: 2, borderRadius: 2, maxWidth: 800 }}>
@@ -122,7 +126,7 @@ export default function PaidPlanForm({ mode = "create" }) {
             </Grid>
             <Grid item xs={12} md={4}>
               <TextField
-                fullWidth size="small" type="number" label="Price (₹)" value={values.price}
+                fullWidth size="small" type="number" label="Final Price (₹)" value={values.price}
                 onChange={setField("price")} disabled={disabled}
                 error={Boolean(errors.price)} helperText={errors.price || "Optional. Selling price, not above MRP"}
                 inputProps={{ min: 0, step: "any" }}
@@ -130,11 +134,9 @@ export default function PaidPlanForm({ mode = "create" }) {
             </Grid>
             <Grid item xs={12} md={4}>
               <TextField
-                fullWidth size="small" type="number" label="Discount (%)" value={values.discount}
-                onChange={setField("discount")} disabled={disabled}
-                error={Boolean(errors.discount)}
-                helperText={errors.discount || (suggested !== null ? `Optional. MRP after discount: ${formatINR(suggested)}` : "Optional. 0 to 100")}
-                inputProps={{ min: 0, max: 100, step: "any" }}
+                fullWidth size="small" label="Discount (%)" value={discountText}
+                disabled InputLabelProps={{ shrink: true }}
+                helperText="Calculated automatically: (MRP − Final Price) ÷ MRP"
               />
             </Grid>
             <Grid item xs={12} md={4}>

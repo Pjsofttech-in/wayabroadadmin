@@ -1,4 +1,5 @@
 import axiosInstance from "../Common/axiosConfig";
+import { cachedGet } from "./referenceCache";
 
 // Helper function to get auth params
 const getAuthParams = () => ({
@@ -13,10 +14,14 @@ const getAuthParams = () => ({
 export const getAllScholarships = async () => {
   try {
     const { role, email, branchCode } = getAuthParams();
-    const response = await axiosInstance.get("/getAll", {
-      params: { role, email, branchCode },
-    });
-    return Array.isArray(response.data) ? response.data : [];
+    // ttl 0: identical requests that are already running are shared, results are never reused.
+    const data = await cachedGet(`list:/getAll|${role}|${email}|${branchCode}`, async () => {
+      const response = await axiosInstance.get("/getAll", {
+        params: { role, email, branchCode },
+      });
+      return response.data;
+    }, 0);
+    return Array.isArray(data) ? data : [];
   } catch (error) {
     console.error("Error fetching scholarships:", error);
     throw error;

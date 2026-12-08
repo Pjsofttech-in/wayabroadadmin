@@ -5,12 +5,15 @@ import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined } from "@ant-de
 import { Popconfirm, Table, message } from "antd";
 import { deletePlan, getAllPlans } from "./planService";
 import { PAID_PLAN_BASE } from "./paidPlanConfig";
-import { formatINR, formatPlain, getApiError } from "./paidPlanUtils";
+import { formatINR, formatPlain, getApiError, serialNo } from "./paidPlanUtils";
 import { PageHeader } from "./PaidPlanUi";
 
 export default function PaidPlanList() {
   const navigate = useNavigate();
   const [plans, setPlans] = useState([]);
+  const [page, setPage] = useState({ current: 1, pageSize: 10 });
+  const { pageSize } = page;
+  const current = Math.min(page.current, Math.max(1, Math.ceil(plans.length / pageSize)));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -43,7 +46,7 @@ export default function PaidPlanList() {
   };
 
   const columns = [
-    { title: "ID", dataIndex: "id", key: "id", width: 70 },
+    { title: "Sr No", key: "srNo", width: 80, render: (_, __, index) => serialNo(current, pageSize, index) },
     {
       title: "Plan Name", dataIndex: "planName", key: "planName",
       render: (name, plan) => (
@@ -86,7 +89,7 @@ export default function PaidPlanList() {
         dataSource={plans}
         loading={loading}
         locale={{ emptyText: "No plans yet. Click “Create Plan” to add the first one." }}
-        pagination={{ pageSize: 10, hideOnSinglePage: true }}
+        pagination={{ current, pageSize, hideOnSinglePage: true, onChange: (c, s) => setPage({ current: c, pageSize: s }) }}
         scroll={{ x: 900 }}
       />
     </Paper>

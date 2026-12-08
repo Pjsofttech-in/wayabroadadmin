@@ -112,12 +112,12 @@ export default function PaidPlanDetail() {
       <Paper sx={{ p: 2, borderRadius: 2 }}>
         <PageHeader
           title={plan.planName}
-          subtitle={`Plan #${plan.id}`}
+          subtitle="Plan details and features"
           actions={(
             <>
               <Button variant="outlined" onClick={() => navigate(PAID_PLAN_BASE)}>Back to Plans</Button>
               <Button variant="outlined" onClick={() => navigate(`${PAID_PLAN_BASE}/edit/${plan.id}`)}>Edit</Button>
-              <Button variant="contained" onClick={() => navigate(`${SUBSCRIPTION_CREATE_PATH}?planId=${plan.id}`)}>Record Subscription</Button>
+              <Button variant="contained" onClick={() => navigate(`${SUBSCRIPTION_CREATE_PATH}?planId=${plan.id}`)}>New Subscription</Button>
               <Popconfirm title={`Delete ${plan.planName}?`} description="This permanently deletes the plan and its feature assignments." onConfirm={removePlan} okText="Delete" cancelText="Cancel">
                 <Button variant="outlined" color="error">Delete</Button>
               </Popconfirm>

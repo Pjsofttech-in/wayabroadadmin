@@ -5,12 +5,15 @@ import {
 import { DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
 import { Popconfirm, Table, message } from "antd";
 import { createFeature, deleteFeature, getAllFeatures, updateFeature } from "./featureService";
-import { getApiError, validateFeatureName } from "./paidPlanUtils";
+import { getApiError, serialNo, validateFeatureName } from "./paidPlanUtils";
 import { PageHeader } from "./PaidPlanUi";
 
 // Catalogue of features that can be added to plans (create / rename / delete).
 export default function AdditionalFeatureList() {
   const [features, setFeatures] = useState([]);
+  const [page, setPage] = useState({ current: 1, pageSize: 10 });
+  const { pageSize } = page;
+  const current = Math.min(page.current, Math.max(1, Math.ceil(features.length / pageSize)));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -77,7 +80,7 @@ export default function AdditionalFeatureList() {
   };
 
   const columns = [
-    { title: "ID", dataIndex: "id", key: "id", width: 90 },
+    { title: "Sr No", key: "srNo", width: 90, render: (_, __, index) => serialNo(current, pageSize, index) },
     { title: "Feature Name", dataIndex: "name", key: "name" },
     {
       title: "Actions", key: "actions", width: 120,
@@ -106,7 +109,7 @@ export default function AdditionalFeatureList() {
         dataSource={features}
         loading={loading}
         locale={{ emptyText: "No features yet. Click “Add Feature” to create one." }}
-        pagination={{ pageSize: 10, hideOnSinglePage: true }}
+        pagination={{ current, pageSize, hideOnSinglePage: true, onChange: (c, s) => setPage({ current: c, pageSize: s }) }}
       />
       <Dialog open={dialogOpen} onClose={saving ? undefined : () => setDialogOpen(false)} fullWidth maxWidth="xs">
         <form onSubmit={save} noValidate>

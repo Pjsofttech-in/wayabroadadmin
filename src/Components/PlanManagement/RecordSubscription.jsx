@@ -46,7 +46,8 @@ export default function RecordSubscription() {
     ...previous,
     planId: plan.id,
     amount: !isBlank(plan.price) ? plan.price : (!isBlank(plan.mrp) ? plan.mrp : previous.amount),
-    validity: !isBlank(plan.validity) ? plan.validity : previous.validity,
+    // Validity always follows the selected plan (blank when the plan has none).
+    validity: !isBlank(plan.validity) ? plan.validity : "",
     discountPer: !isBlank(plan.discount) ? plan.discount : previous.discountPer,
   });
 
@@ -68,6 +69,13 @@ export default function RecordSubscription() {
     })();
     return () => { cancelled = true; };
   }, [presetPlanId]);
+
+  const selectedPlan = useMemo(
+    () => plans.find((p) => String(p.id) === String(values.planId)) || null,
+    [plans, values.planId],
+  );
+  // Validity is set by the plan. It can only be typed when the chosen plan has no validity of its own.
+  const validityLocked = !isBlank(selectedPlan?.validity) || !selectedPlan;
 
   const gstAmount = useMemo(() => calcGstAmount(values.amount, values.gstPercent), [values.amount, values.gstPercent]);
   const totalAmount = useMemo(() => calcTotalAmount(values.amount, values.gstPercent), [values.amount, values.gstPercent]);
@@ -128,7 +136,7 @@ export default function RecordSubscription() {
 
   return (
     <Paper sx={{ p: 2, borderRadius: 2, maxWidth: 900 }}>
-      <PageHeader title="Record Subscription" subtitle="Choose the institute and plan, confirm the payment details, then save." />
+      <PageHeader title="New Subscription" subtitle="Choose the institute and plan, confirm the payment details, then save." />
       {loadError && <Alert severity="error" sx={{ mb: 2 }}>{loadError}</Alert>}
       <form onSubmit={submit} noValidate>
         <Grid container spacing={2}>
@@ -159,7 +167,12 @@ export default function RecordSubscription() {
               )))}
           </Grid>
           <Grid item xs={12} md={4}>{field("amount", "Amount (₹)", { input: { type: "number", required: true, inputProps: { min: 0, step: "any" } }, hint: "Before GST" })}</Grid>
-          <Grid item xs={12} md={4}>{field("validity", "Validity (Months)", { input: { type: "number", required: true, inputProps: { min: 1, step: 1 } }, hint: "Whole months" })}</Grid>
+          <Grid item xs={12} md={4}>{field("validity", "Validity (Months)", {
+            input: validityLocked
+              ? { type: "number", required: true, InputProps: { readOnly: true }, InputLabelProps: { shrink: !isBlank(values.validity) } }
+              : { type: "number", required: true, inputProps: { min: 1, step: 1 } },
+            hint: !selectedPlan ? "Set by the selected plan" : validityLocked ? "Set by the selected plan" : "This plan has no validity set. Enter whole months",
+          })}</Grid>
           <Grid item xs={12} md={4}>{field("discountPer", "Discount (%)", { input: { type: "number", inputProps: { min: 0, max: 100, step: "any" } }, hint: "Recorded for reference only" })}</Grid>
           <Grid item xs={12} md={4}>{field("gstPercent", "GST (%)", { input: { type: "number", inputProps: { min: 0, max: 28, step: 1 } }, hint: "Whole number, 0 to 28" })}</Grid>
           <Grid item xs={12} md={4}>
@@ -191,7 +204,7 @@ export default function RecordSubscription() {
         />
 
         <Box sx={{ display: "flex", gap: 1, mt: 3 }}>
-          <Button type="submit" variant="contained" disabled={saving}>{saving ? "Saving..." : "Record Subscription"}</Button>
+          <Button type="submit" variant="contained" disabled={saving}>{saving ? "Saving..." : "Save Subscription"}</Button>
           <Button variant="outlined" disabled={saving} onClick={() => navigate(SUBSCRIPTIONS_PATH)}>Cancel</Button>
         </Box>
       </form>

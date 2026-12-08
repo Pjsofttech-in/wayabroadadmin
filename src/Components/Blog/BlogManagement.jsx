@@ -85,7 +85,6 @@ export default function BlogManagement() {
 
   useEffect(() => {
     fetchBlogs(pagination.current, pagination.pageSize);
-    fetchCategories();
     
     // Clean up object URLs to avoid memory leaks
     return () => {
@@ -94,6 +93,11 @@ export default function BlogManagement() {
       }
     };
   }, [pagination.current, pagination.pageSize]);
+
+  // Categories do not depend on the page, so load them once instead of on every page change.
+  useEffect(() => {
+    fetchCategories();
+  }, []);
 
   useEffect(() => {
     if (editingBlog) {

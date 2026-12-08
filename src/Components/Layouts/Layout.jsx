@@ -1,5 +1,5 @@
 import React, { useState, useEffect, memo } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { useLocation, useOutlet } from "react-router-dom";
 import {
   Box,
   Typography,
@@ -15,6 +15,10 @@ import logo from "../../assets/Images/LOGO.png";
 const Layout = memo(() => {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const location = useLocation();
+  // Take the page element once per render. With AnimatePresence the outgoing copy must keep the
+  // OLD page; a live <Outlet /> would show the NEW page in both copies and mount it twice
+  // (every page then loaded its data twice).
+  const outlet = useOutlet();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
@@ -72,7 +76,7 @@ const Layout = memo(() => {
         >
           {/* Content */}
           <Box flexGrow={1} overflow="auto">
-            <Outlet />
+            {outlet}
           </Box>
 
           {/* Footer */}

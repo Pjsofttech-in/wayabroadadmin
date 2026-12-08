@@ -1,4 +1,5 @@
 import axiosInstance from "../Common/axiosConfig";
+import { cachedGet, refKey } from "./referenceCache";
 
 // Helper function to get auth params
 const getAuthParams = () => ({
@@ -9,31 +10,39 @@ const getAuthParams = () => ({
 // GET Study Location
 export const getAllStudyLocation = async () => {
   const { role, email } = getAuthParams();
-  return axiosInstance
-    .get("getAllScholarshipStudyLocation", { params: { role, email } })
-    .then((res) => res.data);
+  return cachedGet(refKey("/getAllScholarshipStudyLocation", role, email), () =>
+    axiosInstance
+      .get("getAllScholarshipStudyLocation", { params: { role, email } })
+      .then((res) => res.data)
+  );
 };
 
 // GET Scholarship For
 export const getAllScholarshipFor = async () => {
   const { role, email } = getAuthParams();
-  return axiosInstance
-    .get("/GetByAllScholarshipFor", { params: { role, email } })
-    .then((res) => res.data);
+  return cachedGet(refKey("/GetByAllScholarshipFor", role, email), () =>
+    axiosInstance
+      .get("/GetByAllScholarshipFor", { params: { role, email } })
+      .then((res) => res.data)
+  );
 };
 
 // GET Scholarship Type
 export const getAllScholarshipTypes = async () => {
   const { role, email } = getAuthParams();
-  return axiosInstance
-    .get("/getAllScholarshipType", { params: { role, email } })
-    .then((res) => res.data);
+  return cachedGet(refKey("/getAllScholarshipType", role, email), () =>
+    axiosInstance
+      .get("/getAllScholarshipType", { params: { role, email } })
+      .then((res) => res.data)
+  );
 };
 
 // GET Category
 export const getAllScholarshipCategories = async () => {
   const { role, email } = getAuthParams();
-  return axiosInstance
-    .get("/CategorygetAll", { params: { role, email } })
-    .then((res) => res.data);
+  return cachedGet(refKey("/CategorygetAll", role, email), () =>
+    axiosInstance
+      .get("/CategorygetAll", { params: { role, email } })
+      .then((res) => res.data)
+  );
 };

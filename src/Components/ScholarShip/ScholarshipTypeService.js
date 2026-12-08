@@ -1,4 +1,5 @@
 import axiosInstance from "../Common/axiosConfig";
+import { cachedGet, refApi, refKey } from "./referenceCache";
 
 const getAuthParams = () => ({
   role: sessionStorage.getItem("role") || "staff",
@@ -11,7 +12,7 @@ const getAuthParams = () => ({
 export const createScholarshipType = async (data) => {
   const { role, email } = getAuthParams();
 
-  const response = await axiosInstance.post("/createScholarshipType", data, {
+  const response = await refApi.post("/createScholarshipType", data, {
     params: { role, email },
   });
 
@@ -22,11 +23,12 @@ export const createScholarshipType = async (data) => {
 export const getAllScholarshipType = async () => {
   const { role, email } = getAuthParams();
 
-  const response = await axiosInstance.get("/getAllScholarshipType", {
-    params: { role, email },
+  return cachedGet(refKey("/getAllScholarshipType", role, email), async () => {
+    const response = await axiosInstance.get("/getAllScholarshipType", {
+      params: { role, email },
+    });
+    return response.data;
   });
-
-  return response.data;
 };
 
 // Get ScholarshipType By ID
@@ -44,7 +46,7 @@ export const getScholarshipTypeById = async (id) => {
 export const updateScholarshipType = async (id, data) => {
   const { role, email } = getAuthParams();
 
-  const response = await axiosInstance.put(`/updateScholarshipType/${id}`, data, {
+  const response = await refApi.put(`/updateScholarshipType/${id}`, data, {
     params: { role, email },
   });
 
@@ -55,7 +57,7 @@ export const updateScholarshipType = async (id, data) => {
 export const deleteScholarshipType = async (id) => {
   const { role, email } = getAuthParams();
 
-  const response = await axiosInstance.delete(`/deleteScholarshiptype/${id}`, {
+  const response = await refApi.delete(`/deleteScholarshiptype/${id}`, {
     params: { role, email },
   });
 

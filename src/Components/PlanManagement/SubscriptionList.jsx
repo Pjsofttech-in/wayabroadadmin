@@ -5,7 +5,7 @@ import { PlusOutlined } from "@ant-design/icons";
 import { Input, Select, Table, Tag } from "antd";
 import { getAllSubscriptions } from "./subscriptionService";
 import { SUBSCRIPTION_CREATE_PATH } from "./paidPlanConfig";
-import { formatDate, formatINR, formatPlain, getApiError } from "./paidPlanUtils";
+import { calcTotalAmount, formatDate, formatINR, formatPlain, getApiError, isBlank } from "./paidPlanUtils";
 import { PageHeader, SubscriptionStatusBadge } from "./PaidPlanUi";
 
 const STATUS_OPTIONS = [
@@ -70,17 +70,21 @@ export default function SubscriptionList() {
         </div>
       ),
     },
-    { title: "Plan", dataIndex: "planName", key: "planName", render: formatPlain },
+    { title: "Plan", dataIndex: "planName", key: "planName", render: (v) => formatPlain(v) },
     { title: "Status", dataIndex: "status", key: "status", render: (v) => <SubscriptionStatusBadge status={v} /> },
-    { title: "Start", dataIndex: "subscriptStartDate", key: "start", render: formatDate },
-    { title: "End", dataIndex: "subscriptEndDate", key: "end", render: formatDate },
+    { title: "Start", dataIndex: "subscriptStartDate", key: "start", render: (v) => formatDate(v) },
+    { title: "End", dataIndex: "subscriptEndDate", key: "end", render: (v) => formatDate(v) },
     { title: "Validity", dataIndex: "validity", key: "validity", render: (v) => (v ? `${v} mo` : "—") },
-    { title: "Amount", dataIndex: "amount", key: "amount", render: formatINR },
+    { title: "Amount", dataIndex: "amount", key: "amount", render: (v) => formatINR(v) },
     { title: "GST", key: "gst", render: (_, r) => `${formatINR(r.gstAmount)} (${r.gstPercent ?? 0}%)` },
-    { title: "Total", dataIndex: "totalAmount", key: "total", render: formatINR },
+    {
+      // Older records were saved without a total; show amount + GST for them.
+      title: "Total", key: "total",
+      render: (_, r) => formatINR(!isBlank(r.totalAmount) ? r.totalAmount : (isBlank(r.amount) ? null : calcTotalAmount(r.amount, r.gstPercent))),
+    },
     { title: "Mode", dataIndex: "paymentMode", key: "mode", render: (v) => (v ? <Tag>{v}</Tag> : "—") },
-    { title: "Transaction ID", dataIndex: "transactionId", key: "txn", render: formatPlain },
-    { title: "Invoice", dataIndex: "invoiceNo", key: "invoice", render: formatPlain },
+    { title: "Transaction ID", dataIndex: "transactionId", key: "txn", render: (v) => formatPlain(v) },
+    { title: "Invoice", dataIndex: "invoiceNo", key: "invoice", render: (v) => formatPlain(v) },
   ];
 
   return (
@@ -88,12 +92,12 @@ export default function SubscriptionList() {
       <PageHeader
         title="Subscriptions"
         subtitle={rows.length ? `${rows.length} recorded · ${activeCount} active` : "Subscriptions recorded for institutes appear here."}
-        actions={<Button variant="contained" startIcon={<PlusOutlined />} onClick={() => navigate(SUBSCRIPTION_CREATE_PATH)}>Record Subscription</Button>}
+        actions={<Button variant="contained" startIcon={<PlusOutlined />} onClick={() => navigate(SUBSCRIPTION_CREATE_PATH)}>New Subscription</Button>}
       />
       {unavailable && (
         <Alert severity="info" sx={{ mb: 2 }}>
           The subscription list is not available yet because the backend API <code>GET /getAllSubscriptions</code> has not been deployed.
-          You can still record subscriptions; they will appear here once the API is live.
+          You can still add subscriptions; they will appear here once the API is live.
         </Alert>
       )}
       {error && <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={load}>Retry</Button>}>{error}</Alert>}
@@ -112,7 +116,7 @@ export default function SubscriptionList() {
         columns={columns}
         dataSource={filtered}
         loading={loading}
-        locale={{ emptyText: rows.length ? "No subscriptions match your search." : "No subscriptions recorded yet. Click “Record Subscription” to add one." }}
+        locale={{ emptyText: rows.length ? "No subscriptions match your search." : "No subscriptions recorded yet. Click “New Subscription” to add one." }}
         pagination={{ pageSize: 10, hideOnSinglePage: true }}
         scroll={{ x: 1300 }}
       />

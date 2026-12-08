@@ -10,7 +10,13 @@ export const formatINR = (value) => {
   return n === null ? "—" : `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 };
 
-export const formatPlain = (value, suffix = "") => (isBlank(value) ? "—" : `${value}${suffix}`);
+// "suffix" is only used when it is text. Table "render" callbacks pass the row as the second
+// argument, which must never end up in the output.
+export const formatPlain = (value, suffix = "") =>
+  (isBlank(value) ? "—" : `${value}${typeof suffix === "string" ? suffix : ""}`);
+
+// Serial number shown instead of the database id (continues across table pages).
+export const serialNo = (current, pageSize, index) => (current - 1) * pageSize + index + 1;
 
 const pad = (n) => String(n).padStart(2, "0");
 
@@ -34,6 +40,15 @@ export const calcGstAmount = (amount, gstPercent) => {
 export const calcTotalAmount = (amount, gstPercent) => {
   const a = toNumberOrNull(amount);
   return a === null ? 0 : round2(a + calcGstAmount(amount, gstPercent));
+};
+
+// Discount % = (MRP - Price) / MRP x 100, 2 decimals. Null when it cannot be worked out
+// (no price, MRP not above 0, or price above MRP).
+export const calcDiscountPercent = (mrp, price) => {
+  const m = toNumberOrNull(mrp);
+  const p = toNumberOrNull(price);
+  if (m === null || p === null || m <= 0 || p < 0 || p > m) return null;
+  return round2(((m - p) / m) * 100);
 };
 
 // Price after applying a discount percent to the MRP (used only as a hint on the plan form).

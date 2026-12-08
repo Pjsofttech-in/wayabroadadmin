@@ -65,7 +65,7 @@ export default function RazorpayCollect({ amountPayable, paymentMode, email, use
           </Button>
         </Grid>
       </Grid>
-      {paidId && <Alert severity="success" sx={{ mt: 1 }}>Payment verified. Payment ID {paidId} was filled in as the Transaction ID. Now click Record Subscription.</Alert>}
+      {paidId && <Alert severity="success" sx={{ mt: 1 }}>Payment verified. Payment ID {paidId} was filled in as the Transaction ID. Now click Save Subscription.</Alert>}
     </Box>
   );
 }

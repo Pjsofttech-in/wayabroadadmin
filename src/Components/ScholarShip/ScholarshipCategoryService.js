@@ -1,4 +1,5 @@
 import axiosInstance from "../Common/axiosConfig";
+import { cachedGet, refApi, refKey } from "./referenceCache";
 
 // Helper function to get auth params
 const getAuthParams = () => ({
@@ -9,7 +10,7 @@ const getAuthParams = () => ({
 // Create Category
 export const createScholarshipCategory = async (data) => {
   const { role, email } = getAuthParams();
-  return axiosInstance
+  return refApi
     .post("/Categorycreate", data, { params: { role, email } })
     .then((res) => res.data);
 };
@@ -17,9 +18,11 @@ export const createScholarshipCategory = async (data) => {
 // Get All Categories
 export const getAllScholarshipCategories = async () => {
   const { role, email } = getAuthParams();
-  return axiosInstance
-    .get("/CategorygetAll", { params: { role, email } })
-    .then((res) => res.data);
+  return cachedGet(refKey("/CategorygetAll", role, email), () =>
+    axiosInstance
+      .get("/CategorygetAll", { params: { role, email } })
+      .then((res) => res.data)
+  );
 };
 
 // Get Category By ID
@@ -33,7 +36,7 @@ export const getScholarshipCategoryById = async (id) => {
 // Update Category
 export const updateScholarshipCategory = async (id, data) => {
   const { role, email } = getAuthParams();
-  return axiosInstance
+  return refApi
     .put(`/Categoryupdate/${id}`, data, { params: { role, email } })
     .then((res) => res.data);
 };
@@ -41,7 +44,7 @@ export const updateScholarshipCategory = async (id, data) => {
 // Delete Category
 export const deleteScholarshipCategory = async (id) => {
   const { role, email } = getAuthParams();
-  return axiosInstance
+  return refApi
     .delete(`/Categorydelete/${id}`, { params: { role, email } })
     .then((res) => res.data);
 };

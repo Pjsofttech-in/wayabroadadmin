@@ -646,7 +646,7 @@ export default function ApplicationDashboard() {
       }
     };
     loadData();
-  }, [selectedBranch, theme]);
+  }, [selectedBranch]); // theme does not affect the data, so it must not trigger a re-fetch
 
   // Fetch real application records for the date-based chart only.
   // The same existing admission-form endpoints used by Application List are reused.
