@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Box,
   Typography,
@@ -11,7 +11,7 @@ import {
   InputLabel,
   Select,
   MenuItem,
-  CircularProgress,
+  LinearProgress,
   useTheme,
   alpha,
   styled,
@@ -25,21 +25,17 @@ import {
 } from '@mui/icons-material';
 import { ResponsiveBar } from '@nivo/bar';
 import { ResponsivePie } from '@nivo/pie';
+import ModuleOverview from './ModuleOverview';
 import {
-  fetchInquiryStats,
-  fetchStatusWiseCount,
-} from './dashboardService';
-
-// ✅ Helper function for status color
-const getStatusColor = (status, theme) =>
-  ({
-    'New': theme.palette.primary.main,
-    'In Progress': theme.palette.warning.main,
-    'Resolved': theme.palette.success.main,
-    'Closed': theme.palette.error.main,
-    'Reopened': theme.palette.info.main,
-    'Pending': theme.palette.secondary.main,
-  }[status] || theme.palette.grey[500]);
+  getSessionUser,
+  inquiryStatusMeta,
+  loadBranches,
+  loadEnquiryList,
+  loadInquiryCounts,
+  loadInquiryStatusCounts,
+  periodCountsFromList,
+  statusCountsFromList,
+} from './dashboardOverviewService';
 
 // ✅ Nivo chart theme
 const chartTheme = {
@@ -196,33 +192,25 @@ const ChartContainer = ({ title, children, height = 400 }) => (
 // ✅ Main Dashboard Component
 export default function MainDashboard() {
   const theme = useTheme();
-  const [selectedBranch, setSelectedBranch] = useState('');
+  // Role, email and branch come from the signed-in session (same keys the rest of the app uses).
+  const { role, email, branchCode: userBranchCode } = useMemo(getSessionUser, []);
+  const isSuperAdmin = role === 'superAdmin';
+  const [selectedBranch, setSelectedBranch] = useState(''); // '' = all branches (super admin only)
   const [branches, setBranches] = useState([]);
-  const [isAdmin, setIsAdmin] = useState(false);
 
-  // Check if user is admin on component mount
+  // Super admin can narrow the dashboard to one branch. The branch list request is shared with
+  // the Branch Management overview section, so it is only sent once.
   useEffect(() => {
-    // Replace this with your actual admin check
-    const userRole = localStorage.getItem('userRole');
-    setIsAdmin(userRole === 'admin');
-    
-    // Fetch branches if user is admin
-    if (userRole === 'admin') {
-      const fetchBranches = async () => {
-        try {
-          const response = await fetch('/api/branches');
-          const data = await response.json();
-          setBranches(data);
-          if (data.length > 0) {
-            setSelectedBranch(data[0].id); // Set first branch as default
-          }
-        } catch (error) {
-          console.error('Error fetching branches:', error);
-        }
-      };
-      fetchBranches();
-    }
-  }, []);
+    if (!isSuperAdmin) return undefined;
+    let active = true;
+    loadBranches()
+      .then((data) => active && setBranches(data))
+      .catch((error) => console.error('Error fetching branches:', error));
+    return () => { active = false; };
+  }, [isSuperAdmin]);
+
+  // Branch users only ever see their own branch; staff are scoped by the enquiry list below.
+  const effectiveBranch = isSuperAdmin ? selectedBranch : role === 'branch' ? userBranchCode : '';
 
   const [inquiryStats, setInquiryStats] = useState({
     totalInquiries: 0,
@@ -232,16 +220,15 @@ export default function MainDashboard() {
   });
   const [inquiryByStatus, setInquiryByStatus] = useState([]);
   const [inquiryCounts, setInquiryCounts] = useState({
-    today: 1,
-    last7Days: 2,
-    last30Days: 3,
-    last365Days: 31,
-    total: 31,
+    today: 0,
+    last7Days: 0,
+    last30Days: 0,
+    last365Days: 0,
+    total: 0,
   });
-  const [statusData, setStatusData] = useState([]);
   const [inquiryCountsData, setInquiryCountsData] = useState([]);
   const [statusWiseChartData, setStatusWiseChartData] = useState([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   // Stats cards configuration with dynamic values
   const stats = [
@@ -271,123 +258,84 @@ export default function MainDashboard() {
     },
     { 
       title: 'Total', 
-      value: inquiryCounts.total || -1,
+      value: inquiryCounts.total || 0,
       color: 'warning',
       tooltip: 'Total inquiries in the system'
     },
   ];
 
-  // Load data when component mounts, theme changes, or selectedBranch changes
+  // Loads the inquiry figures for the selected scope. Changing the theme must not re-request
+  // data, so only the branch/role scope is a dependency.
   useEffect(() => {
-    if (isAdmin && !selectedBranch) return; // Don't load data if no branch is selected for admin
-    
+    let active = true;
+
     const loadAllData = async () => {
       try {
         setIsLoading(true);
-        
-        // Fetch all data in parallel
-        const [statsData, statusResponse] = await Promise.all([
-          fetchInquiryStats(selectedBranch),
-          fetchStatusWiseCount(selectedBranch).catch(() => []) // Return empty array on error
-        ]);
-        
-        
-        // Extract status data from the response - handle both array and object responses
-        let statusWiseData = {};
-        
-        if (Array.isArray(statusResponse)) {
-          // If response is an array, convert to object format
-          statusResponse.forEach(item => {
-            if (item && item.status) {
-              statusWiseData[item.status] = item.count || 0;
-            }
-          });
-        } else if (statusResponse && typeof statusResponse === 'object') {
-          // If response is already an object, use it as is
-          statusWiseData = statusResponse;
-        }
-        
-        
-        // Update inquiry counts from the stats data
-        if (statsData) {
-          // Handle case where counts might be nested under countsByPeriod or directly in the response
-          const sourceData = statsData.countsByPeriod || statsData;
-          
-          // Create a new counts object with all possible values
-          const counts = {
+
+        let counts;
+        let statusWiseData;
+
+        if (role === 'staff') {
+          // The backend count endpoints are branch-wide, so staff figures are computed from the
+          // role-scoped enquiry list (the same list Inquiry Management shows them).
+          const list = await loadEnquiryList({ role, email });
+          counts = periodCountsFromList(list);
+          statusWiseData = statusCountsFromList(list);
+        } else {
+          const [statsData, statusResponse] = await Promise.all([
+            loadInquiryCounts(effectiveBranch),
+            loadInquiryStatusCounts(effectiveBranch).catch(() => ({})),
+          ]);
+          const sourceData = (statsData && (statsData.countsByPeriod || statsData)) || {};
+          counts = {
             today: sourceData.today || 0,
             last7Days: sourceData.last7Days || 0,
             last30Days: sourceData.last30Days || 0,
             last365Days: sourceData.last365Days || 0,
-            total: sourceData.total || 0
+            total: sourceData.total || 0,
           };
-          
-          // Only update if values have changed
-          if (JSON.stringify(counts) !== JSON.stringify(inquiryCounts)) {
-            setInquiryCounts(counts);
+          statusWiseData = {};
+          if (Array.isArray(statusResponse)) {
+            statusResponse.forEach((item) => {
+              if (item && item.status) statusWiseData[item.status] = item.count || 0;
+            });
+          } else if (statusResponse && typeof statusResponse === 'object') {
+            statusWiseData = statusResponse;
           }
         }
-        
-        // Format status-wise chart data for first graph
-        if (!statusWiseData || typeof statusWiseData !== 'object' || Object.keys(statusWiseData).length === 0) {
-          setStatusWiseChartData([]);
-          return;
-        }
-        
-        // Create status bar data for the chart
-        const statusBarData = Object.entries(statusWiseData).map(([status, count]) => {
-          const statusMapping = {
-            approved: { label: 'Interested', colorKey: 'Resolved' },
-            rejected: { label: 'Not Interested', colorKey: 'Closed' },
-            pending: { label: 'Not Interested', colorKey: 'Pending' },
-            new: { label: 'New', colorKey: 'New' },
-            in_progress: { label: 'In Progress', colorKey: 'In Progress' },
-            resolved: { label: 'Resolved', colorKey: 'Resolved' },
-            closed: { label: 'Closed', colorKey: 'Closed' },
-            reopened: { label: 'Reopened', colorKey: 'Reopened' },
-          };
 
-          const mapped = statusMapping[status] || { label: status, colorKey: 'Pending' };
-          return {
-            label: mapped.label,
-            value: count,
-            color: getStatusColor(mapped.colorKey, theme),
-          };
+        if (!active) return;
+
+        setInquiryCounts(counts);
+
+        // Status labels/colours follow the Inquiry module's own mapping.
+        const statusBarData = Object.entries(statusWiseData || {}).map(([status, count]) => {
+          const meta = inquiryStatusMeta(status);
+          return { label: meta.label, value: count, color: meta.color };
         });
-
         setStatusWiseChartData(statusBarData);
 
-        // Format time period data for the second graph using stats data
-        const sourceData = statsData.countsByPeriod || statsData;
-        const timePeriodData = [
-          { period: 'Today', count: sourceData.today || 0 },
-          { period: 'Last 7 Days', count: sourceData.last7Days || 0 },
-          { period: 'Last 30 Days', count: sourceData.last30Days || 0 },
-          { period: 'Last 365 Days', count: sourceData.last365Days || 0 },
-          { period: 'Total', count: sourceData.total || 0 }
-        ];
-
-        setInquiryCountsData(timePeriodData);
+        setInquiryCountsData([
+          { period: 'Today', count: counts.today },
+          { period: 'Last 7 Days', count: counts.last7Days },
+          { period: 'Last 30 Days', count: counts.last30Days },
+          { period: 'Last 365 Days', count: counts.last365Days },
+          { period: 'Total', count: counts.total },
+        ]);
       } catch (error) {
         console.error('Error in dashboard data loading:', error);
+        if (!active) return;
         setStatusWiseChartData([]);
-        setStatusData([]);
         setInquiryCountsData([]);
       } finally {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
     };
 
     loadAllData();
-  }, [theme, selectedBranch, isAdmin]); // Added selectedBranch and isAdmin to dependencies
-
-  if (isLoading) {
-    return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '80vh' }}>
-        <CircularProgress />
-      </Box>
-    );
-  }
+    return () => { active = false; };
+  }, [effectiveBranch, role, email]);
 
   return (
     <Box sx={{ flexGrow: 1, p: 3 }}>
@@ -398,7 +346,7 @@ export default function MainDashboard() {
             Dashboard Overview
           </Typography>
           
-          {isAdmin && branches.length > 0 && (
+          {isSuperAdmin && branches.length > 0 && (
             <FormControl sx={{ minWidth: 200 }} size="small">
               <InputLabel id="branch-select-label">Select Branch</InputLabel>
               <Select
@@ -408,15 +356,18 @@ export default function MainDashboard() {
                 label="Select Branch"
                 onChange={(e) => setSelectedBranch(e.target.value)}
               >
+                <MenuItem value="">All Branches</MenuItem>
                 {branches.map((branch) => (
-                  <MenuItem key={branch.id} value={branch.id}>
-                    {branch.name}
+                  <MenuItem key={branch.branchCode || branch.id} value={branch.branchCode}>
+                    {branch.branchName || branch.branchCode}
                   </MenuItem>
                 ))}
               </Select>
             </FormControl>
           )}
         </Box>
+
+        {isLoading && <LinearProgress sx={{ mb: 2 }} />}
 
         {/* Stats Cards */}
         <Grid container spacing={2} sx={{ mb: 4 }}>
@@ -518,6 +469,14 @@ export default function MainDashboard() {
             </Paper>
           </Grid>
         </Grid>
+
+        {/* Overview of the remaining modules (each section loads independently, role-aware) */}
+        <ModuleOverview
+          role={role}
+          email={email}
+          branchCode={userBranchCode}
+          branchFilter={isSuperAdmin ? selectedBranch : ''}
+        />
       </Container>
     </Box>
   );
