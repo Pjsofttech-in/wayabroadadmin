@@ -102,6 +102,56 @@ export async function updateJob(id, data) {
   return unwrap(response);
 }
 
+// Toggles only `active`. Re-fetches the job and sends the same payload shape
+// JobDetailDialog sends, so no other field is changed.
+export async function updateJobStatus(id, active) {
+  const response = await getJobById(id);
+  // getJobById may return the job itself or a { data: job } wrapper.
+  const job =
+    response && typeof response === "object" && "data" in response && !("jobTitle" in response)
+      ? response.data
+      : response;
+  if (!job || typeof job !== "object") throw new Error("Could not load the job to update.");
+
+  const idFields = [
+    "educationId", "sectorId", "jobRoleId", "locationId",
+    "workTypeId", "collarTypeId", "currencyId", "jobTypeId",
+  ];
+  if (idFields.some((field) => !Number.isInteger(Number(job[field])) || Number(job[field]) <= 0)) {
+    throw new Error("This job has missing fields. Open it and edit it to change the status.");
+  }
+
+  const rawSkills = Array.isArray(job.skills)
+    ? job.skills
+    : typeof job.skills === "string"
+      ? job.skills
+      : job.skill;
+  const skills = Array.isArray(rawSkills)
+    ? rawSkills.filter(Boolean)
+    : typeof rawSkills === "string"
+      ? rawSkills.split(",").map((skill) => skill.trim()).filter(Boolean)
+      : [];
+
+  const payload = {
+    jobTitle: String(job.jobTitle ?? "").trim(),
+    educationId: Number(job.educationId),
+    sectorId: Number(job.sectorId),
+    jobRoleId: Number(job.jobRoleId),
+    skills,
+    openings: Number(job.openings ?? 1),
+    locationId: Number(job.locationId),
+    salary: job.salary == null ? "" : String(job.salary),
+    currencyId: Number(job.currencyId),
+    jobTypeId: Number(job.jobTypeId),
+    workTypeId: Number(job.workTypeId),
+    collarTypeId: Number(job.collarTypeId),
+    experienceLevel: String(job.experienceLevel ?? "").trim(),
+    description: String(job.description ?? "").trim(),
+    active: Boolean(active),
+  };
+  return updateJob(id, payload);
+}
+
 export async function deleteJob(id) {
   const response = await axiosInstance.delete(`/admin/jobs/${id}`, { params: withAuth() });
   return unwrap(response);

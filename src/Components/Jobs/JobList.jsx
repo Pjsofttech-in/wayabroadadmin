@@ -4,14 +4,14 @@ import {
   Alert, Box, Button, Card, CardContent, Skeleton, Slider,
   MenuItem, Stack, TextField, Typography, alpha,
 } from "@mui/material";
-import { Input, Popconfirm, Table, Tag, message } from "antd";
+import { Input, Popconfirm, Switch, Table, message } from "antd";
 import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import {
   CheckCircleOutlineRounded, EventSeatRounded, FilterAltOffRounded,
   FilterAltRounded, FilterListRounded, PauseCircleOutlineRounded,
   PublicRounded,WorkOutlineRounded,
 } from "@mui/icons-material";
-import { deleteJob, getJobSettings, searchJobs } from "./JobService";
+import { deleteJob, getJobSettings, searchJobs, updateJobStatus } from "./JobService";
 import JobDetailDialog from "./JobDetailDialog";
 
 // Country selection is kept as an ID/name pair. The search response is
@@ -230,6 +230,8 @@ export default function JobList() {
   const [detailJob, setDetailJob] = useState(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // IDs of jobs whose Active/Inactive toggle is currently being saved.
+  const [statusUpdatingIds, setStatusUpdatingIds] = useState([]);
   const [overview, setOverview] = useState({
     total: null, active: null, inactive: null, openings: null, countries: null,
   });
@@ -588,6 +590,33 @@ export default function JobList() {
     }
   };
 
+  // Toggle Active/Inactive. The switch only changes after the backend confirms:
+  // the list is refetched and `checked` is read from the fresh row data.
+  const handleStatusToggle = async (record, checked) => {
+    const id = record.id;
+    setStatusUpdatingIds((previous) => [...previous, id]);
+    try {
+      await updateJobStatus(id, checked);
+      message.success(`Job ${checked ? "activated" : "deactivated"}.`);
+      // With a Status filter on, the toggled row leaves the list, so clamp the
+      // page the same way delete does.
+      const lastPage = filters.active !== ""
+        ? Math.max(0, Math.ceil((total - 1) / pageSize) - 1)
+        : page;
+      await loadJobs(Math.min(page, lastPage), pageSize, filters);
+      loadOverview();
+    } catch (requestError) {
+      console.error("Failed to update job status:", requestError);
+      message.error(
+        requestError?.response?.data?.message ||
+        requestError?.message ||
+        "Failed to update job status."
+      );
+    } finally {
+      setStatusUpdatingIds((previous) => previous.filter((value) => value !== id));
+    }
+  };
+
   const text = (value) => value || "-";
   const columns = [
     { title: "ID",         dataIndex: "id",             key: "id",             width: 56,  responsive: ["md"] },
@@ -611,12 +640,24 @@ export default function JobList() {
     { title: "Job Type",   dataIndex: "jobTypeName",     key: "jobTypeName",    width: 100, ellipsis: true, responsive: ["xl"],  render: text },
     { title: "Openings",   dataIndex: "openings",        key: "openings",       width: 80,  responsive: ["lg"], render: (v) => v ?? "-" },
     {
-      title: "Status", dataIndex: "active", key: "active", width: 84,
-      render: (active) => (
-        <Tag style={{ marginInlineEnd: 0 }} color={active ? "green" : "default"}>
-          {active ? "Active" : "Inactive"}
-        </Tag>
-      ),
+      title: "Status", dataIndex: "active", key: "active", width: 110,
+      render: (active, record) => {
+        const updating = statusUpdatingIds.includes(record.id);
+        return (
+          // stopPropagation so toggling does not open the detail dialog.
+          <span onClick={(event) => event.stopPropagation()}>
+            <Switch
+              size="small"
+              checked={active !== false}
+              checkedChildren="Active"
+              unCheckedChildren="Inactive"
+              loading={updating}
+              disabled={isBranch || updating}
+              onChange={(checked) => handleStatusToggle(record, checked)}
+            />
+          </span>
+        );
+      },
     },
     ...(!isBranch
       ? [{
