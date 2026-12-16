@@ -45,6 +45,26 @@ const academicRequirementOptions = ["50%", "55%", "60%", "70%", "80%", "90%"];
 const examTypeOptions = ["TOEFL", "IELTS", "DUOLINGO", "GRE", "GMAT", "PTE"];
 const yesNoOptions = ["Yes", "No"];
 
+// Duration is stored and displayed as the full label (e.g. "3.5 Years").
+const durationOptions = [
+  "1 Year", "1.5 Years", "2 Years", "2.5 Years", "3 Years",
+  "3.5 Years", "4 Years", "4.5 Years", "5 Years"
+];
+
+// Converts any duration value to the full label.
+// - Legacy numeric values saved earlier ("3", "3.5") -> "3 Years", "3.5 Years"
+// - Already-full values ("3 Years", "1 Year")         -> unchanged (casing/plural fixed)
+// - Anything else (custom text)                       -> returned as-is
+const normalizeDuration = (value) => {
+  if (value === null || value === undefined) return "";
+  const raw = String(value).trim();
+  if (!raw) return "";
+  const match = raw.match(/^(\d+(?:\.\d+)?)\s*(?:years?|yrs?)?$/i);
+  if (!match) return raw;
+  const num = parseFloat(match[1]);
+  return `${num} ${num === 1 ? "Year" : "Years"}`;
+};
+
 export default function Course({ collegeId, branchCode, role, email, onBack }) {
 
   const [courses, setCourses] = useState([]);
@@ -125,7 +145,7 @@ export default function Course({ collegeId, branchCode, role, email, onBack }) {
         description: record.description || "",
         tutionFees: record.tutionFees || "",
         applicationFees: record.applicationFees || "",
-        duration: record.duration || "",
+        duration: normalizeDuration(record.duration),
         intake: record.intake || "Any",
         academicRequirements: record.academicRequirements || "",
         englishExamRequirements: record.englishExamRequirements || "",
@@ -192,7 +212,7 @@ export default function Course({ collegeId, branchCode, role, email, onBack }) {
         description: courseData.description || "",
         tutionFees: courseData.tutionFees ? parseFloat(courseData.tutionFees) : 0,
         applicationFees: courseData.applicationFees ? parseFloat(courseData.applicationFees) : 0,
-        duration: courseData.duration || "",
+        duration: normalizeDuration(courseData.duration),
         intake: courseData.intake || "Any",
         academicRequirements: courseData.academicRequirements || "",
         englishExamRequirements: courseData.englishExamRequirements || "",
@@ -388,7 +408,7 @@ export default function Course({ collegeId, branchCode, role, email, onBack }) {
       title: "Duration", 
       dataIndex: "duration", 
       key: "duration",
-      render: (text, record) => record.duration ? `${record.duration} ${record.duration === '1' ? 'Year' : 'Years'}` : '-',
+      render: (text, record) => normalizeDuration(record.duration) || '-',
       width: 100
     },
     { 
@@ -571,15 +591,13 @@ export default function Course({ collegeId, branchCode, role, email, onBack }) {
                   margin="normal"
                 >
                   <MenuItem value=""><em>Select Duration</em></MenuItem>
-                  <MenuItem value="1">1 Year</MenuItem>
-                  <MenuItem value="1.5">1.5 Years</MenuItem>
-                  <MenuItem value="2">2 Years</MenuItem>
-                  <MenuItem value="2.5">2.5 Years</MenuItem>
-                  <MenuItem value="3">3 Years</MenuItem>
-                  <MenuItem value="3.5">3.5 Years</MenuItem>
-                  <MenuItem value="4">4 Years</MenuItem>
-                  <MenuItem value="4.5">4.5 Years</MenuItem>
-                  <MenuItem value="5">5 Years</MenuItem>
+                  {durationOptions.map((option) => (
+                    <MenuItem key={option} value={option}>{option}</MenuItem>
+                  ))}
+                  {/* Keep unusual legacy values selectable instead of showing a blank field */}
+                  {courseData.duration && !durationOptions.includes(courseData.duration) && (
+                    <MenuItem value={courseData.duration}>{courseData.duration}</MenuItem>
+                  )}
                 </TextField>
               </Grid>
               <Grid item xs={12} sm={6} md={4}>
