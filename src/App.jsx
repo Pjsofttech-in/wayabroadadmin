@@ -65,6 +65,11 @@ import JobApplications from "./Components/Jobs/JobApplications.jsx";
 import SelectedJobApplications from "./Components/Jobs/SelectedJobApplications.jsx";
 import ManualApplicationForm from "./Components/Jobs/ManualApplicationForm.jsx";
 import JobSettings from "./Components/Jobs/JobSettings.jsx";
+import SeminarsSidebar from "./Components/Seminars/SeminarsSidebar.jsx";
+import SeminarDashboard from "./Components/Seminars/SeminarDashboard.jsx";
+import SeminarForm from "./Components/Seminars/SeminarForm.jsx";
+import SeminarList from "./Components/Seminars/SeminarList.jsx";
+import SeminarRegistrations from "./Components/Seminars/SeminarRegistrations.jsx";
 import {
   PlanSidebar, PaidPlanList, PaidPlanForm, PaidPlanDetail, AdditionalFeatureList,
   RecordSubscription, SubscriptionList,
@@ -216,6 +221,15 @@ const App = () => {
               <Route path="applications/add" element={<ManualApplicationForm />} />
               <Route path="job-applications" element={<SelectedJobApplications />} />
               <Route path="settings" element={<JobSettings />} />
+            </Route>
+
+            {/* Seminar Management (superAdmin only, guarded in SeminarsSidebar) */}
+            <Route path="seminars" element={<SeminarsSidebar />}>
+              <Route index element={<Navigate to="dashboard" replace />} />
+              <Route path="dashboard" element={<SeminarDashboard />} />
+              <Route path="create" element={<SeminarForm />} />
+              <Route path="list" element={<SeminarList />} />
+              <Route path="registrations" element={<SeminarRegistrations />} />
             </Route>
 
             {/* Plan Management (separate from Jobs; superAdmin only, guarded in PlanSidebar) */}

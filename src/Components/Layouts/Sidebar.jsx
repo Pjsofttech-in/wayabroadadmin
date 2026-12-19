@@ -159,9 +159,11 @@ const Sidebar = memo(({ open, toggleSidebar }) => {
   const userRole = sessionStorage.getItem("role");
   const coursesRoute = "/wayabroadadmin/admin/courses";
   const jobsRoute = "/wayabroadadmin/admin/jobs";
+  const seminarsRoute = "/wayabroadadmin/admin/seminars";
   const applicationRoute = "/wayabroadadmin/admin/application";
   const isCoursesRouteActive = isRouteActive(location.pathname, coursesRoute);
   const isJobsRouteActive = isRouteActive(location.pathname, jobsRoute);
+  const isSeminarsRouteActive = isRouteActive(location.pathname, seminarsRoute);
   const isApplicationRouteActive = isRouteActive(location.pathname, applicationRoute);
   const [coursesExpanded, setCoursesExpanded] = useState(() =>
     isRouteActive(location.pathname, coursesRoute)
@@ -169,12 +171,16 @@ const Sidebar = memo(({ open, toggleSidebar }) => {
   const [jobsExpanded, setJobsExpanded] = useState(() =>
     isRouteActive(location.pathname, jobsRoute)
   );
+  const [seminarsExpanded, setSeminarsExpanded] = useState(() =>
+    isRouteActive(location.pathname, seminarsRoute)
+  );
 
   useEffect(() => {
     // Keep the relevant submenu open on direct URL access and browser navigation.
     if (isCoursesRouteActive) setCoursesExpanded(true);
     if (isJobsRouteActive) setJobsExpanded(true);
-  }, [isCoursesRouteActive, isJobsRouteActive]);
+    if (isSeminarsRouteActive) setSeminarsExpanded(true);
+  }, [isCoursesRouteActive, isJobsRouteActive, isSeminarsRouteActive]);
 
   // Filter navigation items by the current user's role.
   const filteredNavigation = NAVIGATION.filter((item) =>
@@ -202,16 +208,19 @@ const Sidebar = memo(({ open, toggleSidebar }) => {
           {filteredNavigation.map((item, idx) => {
             const hasChildren = Array.isArray(item.children) && item.children.length > 0;
             const isJobsSection = item.title === "Jobs Management";
+            const isSeminarsSection = item.title === "Seminar Management";
             const isCoursesSection = item.title === "Courses";
             const isApplicationSection = item.title === "Application Management";
             const isActive = hasChildren
-              ? (isCoursesSection ? isCoursesRouteActive : isJobsSection ? isJobsRouteActive : isRouteActive(location.pathname, item.segment))
+              ? (isCoursesSection ? isCoursesRouteActive : isJobsSection ? isJobsRouteActive : isSeminarsSection ? isSeminarsRouteActive : isRouteActive(location.pathname, item.segment))
               : (isApplicationSection ? isApplicationRouteActive : isRouteActive(location.pathname, item.segment));
             const sectionExpanded = isCoursesSection
               ? coursesExpanded
               : isJobsSection
                 ? jobsExpanded
-                : false;
+                : isSeminarsSection
+                  ? seminarsExpanded
+                  : false;
             return (
               <React.Fragment key={item.segment + idx}>
                 <Tooltip
@@ -228,6 +237,7 @@ const Sidebar = memo(({ open, toggleSidebar }) => {
                       if (hasChildren) {
                         if (isCoursesSection) setCoursesExpanded((previous) => !previous);
                         else if (isJobsSection) setJobsExpanded((previous) => !previous);
+                        else if (isSeminarsSection) setSeminarsExpanded((previous) => !previous);
                         navigate(item.segment);
                       } else {
                         handleNavigation(item.segment);

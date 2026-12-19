@@ -19,6 +19,7 @@ import ArticleIcon from '@mui/icons-material/Article';
 import SchoolIcon from '@mui/icons-material/School';
 import SettingsIcon from '@mui/icons-material/Settings';
 import CardMembershipIcon from '@mui/icons-material/CardMembership';
+import EventIcon from '@mui/icons-material/Event';
 
 
 export const NAVIGATION = [
@@ -141,6 +142,19 @@ export const NAVIGATION = [
         { title: "Job List", segment: "/wayabroadadmin/admin/jobs/list", roles: ["superAdmin", "branch"] },
         { title: "Job Applications", segment: "/wayabroadadmin/admin/jobs/applications", roles: ["superAdmin", "branch"] },
         { title: "Job Settings", segment: "/wayabroadadmin/admin/jobs/settings", roles: ["superAdmin"] },
+      ],
+    },
+    {
+      title: "Seminar Management",
+      segment: "/wayabroadadmin/admin/seminars/dashboard",
+      icon: <EventIcon />,
+      description: "Manage seminars and registrations",
+      roles: ["superAdmin"],
+      children: [
+        { title: "Dashboard", segment: "/wayabroadadmin/admin/seminars/dashboard", roles: ["superAdmin"] },
+        { title: "Create Seminar", segment: "/wayabroadadmin/admin/seminars/create", roles: ["superAdmin"] },
+        { title: "Seminar List", segment: "/wayabroadadmin/admin/seminars/list", roles: ["superAdmin"] },
+        { title: "Registrations", segment: "/wayabroadadmin/admin/seminars/registrations", roles: ["superAdmin"] },
       ],
     },
     {
