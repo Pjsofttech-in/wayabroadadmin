@@ -12,7 +12,8 @@ import useSeminarImage from "./useSeminarImage";
 import { Field } from "./SeminarUi";
 import { detailGridSx, fullRow } from "./seminarStyles";
 import {
-  asArray, buildSeminarPayload, errorMessage, formFromSeminar, formatAmount, formatDate,
+  asArray, buildSeminarPayload, errorMessage, formFromSeminar, formatAmount, formatCount, formatDate, formatRevenue,
+  getTotalRegistrations, getTotalRevenue,
   formatTime, isPaid, resolveLocation, validateSeminarForm,
 } from "./seminarUtils";
 
@@ -152,6 +153,8 @@ export default function SeminarDetailDialog({
         <Field label="Date">{formatDate(data.seminarDate)}</Field>
         <Field label="Time">{formatTime(data.seminarTime)}</Field>
         <Field label="Fee">{formatAmount(data)}</Field>
+        <Field label="Paid Registrations">{formatCount(getTotalRegistrations(data))}</Field>
+        <Field label="Total Revenue">{formatRevenue(getTotalRevenue(data))}</Field>
         <Field label="Country">{show(countryName)}</Field>
         <Field label="Location">{show(locationName)}</Field>
         <Field label="Venue Address" sx={fullRow}>

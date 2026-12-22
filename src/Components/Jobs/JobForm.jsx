@@ -6,8 +6,11 @@ import {
   Switch, TextField, Typography,
 } from "@mui/material";
 import { message } from "antd";
-import { createJob, createJobSetting, getJobById, getJobSettings, updateJob } from "./JobService";
+import {
+  createJob, createJobSetting, getJobById, getJobCompanies, getJobSettings, updateJob,
+} from "./JobService";
 import CountrySettingDialog from "./CountrySettingDialog";
+import { validateApplyLink } from "./jobCompanyUtils";
 
 const EMPTY_FORM = {
   jobTitle: "",
@@ -20,6 +23,8 @@ const EMPTY_FORM = {
   locationId: "",
   workTypeId: "",
   collarTypeId: "",
+  companyId: "",
+  jobApplyLink: "",
   experienceLevel: "",
   salary: "",
   currencyId: "",
@@ -85,6 +90,10 @@ export default function JobForm() {
     education: [], sector: [], role: [], currency: [],
     jobType: [], location: [], country: [], workType: [], collarType: [],
   });
+  // Companies are optional and come from a separate API (/api/job-settings/job-company).
+  const [companies, setCompanies] = useState([]);
+  const [companiesWarning, setCompaniesWarning] = useState("");
+  const [linkTouched, setLinkTouched] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -112,6 +121,17 @@ export default function JobForm() {
         );
         setSettings(loadedSettings);
 
+        try {
+          const companyList = asArray(await getJobCompanies());
+          if (mounted) {
+            setCompanies(companyList);
+            setCompaniesWarning("");
+          }
+        } catch (companyError) {
+          console.error("Failed to load companies:", companyError);
+          if (mounted) setCompaniesWarning("Companies could not be loaded.");
+        }
+
         if (isEditing) {
           const job = await getJobById(editId);
           if (!mounted) return;
@@ -137,6 +157,8 @@ export default function JobForm() {
             locationId: idString(job.locationId),
             workTypeId: idString(job.workTypeId),
             collarTypeId: idString(job.collarTypeId),
+            companyId: idString(job.companyId),
+            jobApplyLink: job.jobApplyLink ?? "",
             experienceLevel: job.experienceLevel ?? "",
             salary: idString(job.salary),
             currencyId: idString(job.currencyId),
@@ -156,6 +178,11 @@ export default function JobForm() {
     loadForm();
     return () => { mounted = false; };
   }, [editId, isEditing]);
+
+  const companyOptions = useMemo(() => {
+    if (!form.companyId || companies.some((company) => String(company.id) === form.companyId)) return companies;
+    return [...companies, { id: form.companyId, name: `Company #${form.companyId}` }];
+  }, [companies, form.companyId]);
 
   // Education and Sector remain independent in the UI as requested.
   // Job Role is filtered by Sector because the backend validates that relationship.
@@ -325,6 +352,13 @@ const locations = useMemo(
       return;
     }
 
+    const applyLinkError = validateApplyLink(form.jobApplyLink);
+    if (applyLinkError) {
+      setLinkTouched(true);
+      setError(`Job Apply Link: ${applyLinkError}`);
+      return;
+    }
+
     // Backend DTO accepts locationId (not countryId); Country is derived from Location.
     const payload = {
       jobTitle: form.jobTitle.trim(),
@@ -339,6 +373,9 @@ const locations = useMemo(
       jobTypeId: Number(form.jobTypeId),
       workTypeId: Number(form.workTypeId),
       collarTypeId: Number(form.collarTypeId),
+      // Optional. The backend replaces both values on every update, so always send them.
+      companyId: form.companyId ? Number(form.companyId) : null,
+      jobApplyLink: form.jobApplyLink.trim() || null,
       experienceLevel: form.experienceLevel.trim(),
       description: form.description.trim(),
       active: Boolean(form.active),
@@ -595,6 +632,33 @@ const fieldSx = {
                 </Box>
                 <Box sx={fieldBox(190)}>
                   {renderSettingSelect("collarTypeId", "Collar Type", settings.collarType)}
+                </Box>
+                <Box sx={fieldBox(240)}>
+                  <TextField
+                    size="small" sx={fieldSx} select fullWidth label="Company"
+                    value={form.companyId} disabled={loading || saving}
+                    onChange={(event) => setField("companyId", event.target.value)}
+                    helperText={companiesWarning || undefined}
+                    error={Boolean(companiesWarning)}
+                  >
+                    <MenuItem value="">No company</MenuItem>
+                    {companyOptions.map((company) => (
+                      <MenuItem key={company.id} value={idString(company.id)}>
+                        {company.name || `Company #${company.id}`}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </Box>
+                <Box sx={fieldBox(430)}>
+                  <TextField
+                    size="small" sx={fieldSx} fullWidth label="Job Apply Link"
+                    value={form.jobApplyLink} disabled={loading || saving}
+                    onChange={(event) => setField("jobApplyLink", event.target.value)}
+                    onBlur={() => setLinkTouched(true)}
+                    placeholder="https://example.com/apply"
+                    error={linkTouched && Boolean(validateApplyLink(form.jobApplyLink))}
+                    helperText={(linkTouched && validateApplyLink(form.jobApplyLink)) || undefined}
+                  />
                 </Box>
               </Box>
             </Box>

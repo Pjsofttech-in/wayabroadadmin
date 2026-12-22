@@ -4,16 +4,17 @@ import { Alert, Box, Button, MenuItem, Stack, TextField } from "@mui/material";
 import { Input, Popconfirm, Switch, Table, Tag, message } from "antd";
 import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import {
-  CheckCircleOutlineRounded, EventAvailableRounded, EventNoteRounded, FilterAltOffRounded,
-  FilterAltRounded, FilterListRounded, PauseCircleOutlineRounded, PaymentsRounded,
+  CheckCircleOutlineRounded, CurrencyRupeeRounded, EventAvailableRounded, EventNoteRounded, FilterAltOffRounded,
+  FilterAltRounded, GroupsRounded, FilterListRounded, PauseCircleOutlineRounded, PaymentsRounded,
 } from "@mui/icons-material";
 import { getJobSettings } from "../Jobs/JobService";
 import { deleteSeminar, getSeminars, updateSeminarStatus } from "./SeminarService";
 import SeminarDetailDialog from "./SeminarDetailDialog";
 import { OverviewCard } from "./SeminarUi";
-import { filterPanelSx, overviewGridSx, tableSx } from "./seminarStyles";
+import { filterPanelSx, overviewGridWideSx, tableSx } from "./seminarStyles";
 import {
-  asArray, compareSeminars, errorMessage, formatAmount, formatDate, formatTime, getCountryId,
+  asArray, compareSeminars, errorMessage, formatAmount, formatCount, formatDate, formatRevenue, formatTime, getCountryId,
+  getTotalRegistrations, getTotalRevenue, sumKnown,
   getName, isPaid, isUpcoming, normalizeDate, resolveLocation,
 } from "./seminarUtils";
 
@@ -114,6 +115,9 @@ export default function SeminarList() {
       inactive: rows.filter((item) => item.active === false).length,
       upcoming: rows.filter((item) => isUpcoming(item, now)).length,
       paid: rows.filter(isPaid).length,
+      // Backend-provided per-seminar figures, added up for the header cards.
+      paidRegistrations: sumKnown(rows, getTotalRegistrations),
+      revenue: sumKnown(rows, getTotalRevenue),
     };
   }, [rows]);
 
@@ -204,6 +208,14 @@ export default function SeminarList() {
     },
     { title: "Fee", key: "amount", width: 90, ellipsis: true, responsive: ["md"], render: (_, record) => formatAmount(record) },
     {
+      title: "Paid Reg.", key: "totalRegistrations", width: 80, align: "right", responsive: ["md"],
+      render: (_, record) => formatCount(getTotalRegistrations(record)),
+    },
+    {
+      title: "Revenue", key: "totalRevenue", width: 100, align: "right", ellipsis: true, responsive: ["md"],
+      render: (_, record) => formatRevenue(getTotalRevenue(record)),
+    },
+    {
       title: "Status", dataIndex: "active", key: "active", width: 110,
       render: (active, record) => {
         const updating = statusUpdatingIds.includes(record.id);
@@ -265,6 +277,8 @@ export default function SeminarList() {
     { title: "Upcoming", value: overview.upcoming, icon: <EventAvailableRounded />, color: "#7654B8", onClick: () => toggleFilter("timeline", "upcoming"), selected: filters.timeline === "upcoming" },
     { title: "Paid Seminars", value: overview.paid, icon: <PaymentsRounded />, color: "#17A2B8", onClick: () => toggleFilter("seminarType", "PAID"), selected: filters.seminarType === "PAID" },
     { title: "Matching Filters", value: filteredRows.length, icon: <FilterAltRounded />, color: "#D49A16" },
+    { title: "Paid Registrations", value: overview.paidRegistrations, icon: <GroupsRounded />, color: "#E0674F" },
+    { title: "Total Revenue", value: overview.revenue, prefix: "₹", icon: <CurrencyRupeeRounded />, color: "#29965A" },
   ];
 
   return (
@@ -276,7 +290,7 @@ export default function SeminarList() {
         <Alert severity="warning" sx={{ mb: 1, py: 0 }} onClose={() => setWarning("")}>{warning}</Alert>
       )}
 
-      <Box sx={overviewGridSx}>
+      <Box sx={overviewGridWideSx}>
         {overviewCards.map((card) => <OverviewCard key={card.title} loading={loading} {...card} />)}
       </Box>
 

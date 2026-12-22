@@ -632,6 +632,7 @@ export default function JobList() {
     { title: "Location",   dataIndex: "locationName",    key: "locationName",   width: 110, ellipsis: true, responsive: ["md"],  render: text },
     { title: "Work Type",  dataIndex: "workTypeName",    key: "workTypeName",   width: 95,  ellipsis: true, responsive: ["lg"],  render: text },
     { title: "Collar Type", dataIndex: "collarTypeName",  key: "collarTypeName", width: 105, ellipsis: true, responsive: ["lg"],  render: text },
+    { title: "Company",    dataIndex: "companyName",     key: "companyName",    width: 120, ellipsis: true, responsive: ["xxl"], render: text },
     { title: "Experience", dataIndex: "experienceLevel", key: "experienceLevel",width: 100, ellipsis: true, responsive: ["xl"],  render: text },
     {
       title: "Salary", key: "salary", width: 110, ellipsis: true, responsive: ["md"],

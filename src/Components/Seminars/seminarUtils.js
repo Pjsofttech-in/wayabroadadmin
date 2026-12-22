@@ -108,6 +108,44 @@ export const formatAmount = (seminar) =>
     ? `₹${Number(seminar?.amount ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
     : "Free";
 
+// totalRevenue / totalRegistrations are computed by the backend on every GET seminar response
+// (revenue = sum of SUCCESS seminar orders, registrations = number of those paid orders).
+// They are absent on the create (POST) response, so a missing value is "unknown" (null), not 0.
+const numberOrNull = (value) => {
+  if (value === null || value === undefined || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+};
+// The backend field is `totalRegistrations`; `totalRegistration` is accepted defensively.
+export const getTotalRegistrations = (seminar) =>
+  numberOrNull(seminar?.totalRegistrations ?? seminar?.totalRegistration);
+export const getTotalRevenue = (seminar) => numberOrNull(seminar?.totalRevenue);
+
+export const formatRevenue = (value) => {
+  const number = numberOrNull(value);
+  return number === null
+    ? "—"
+    : `₹${number.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+};
+export const formatCount = (value) => {
+  const number = numberOrNull(value);
+  return number === null ? "—" : number.toLocaleString("en-IN");
+};
+
+// Adds up the per-seminar figures the backend returned; null when none of them is known.
+export const sumKnown = (rows, getter) => {
+  let known = false;
+  let total = 0;
+  rows.forEach((row) => {
+    const value = getter(row);
+    if (value !== null) {
+      known = true;
+      total += value;
+    }
+  });
+  return known ? total : null;
+};
+
 export const todayInput = () => {
   const now = new Date();
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;

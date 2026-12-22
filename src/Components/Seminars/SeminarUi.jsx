@@ -2,7 +2,7 @@ import React from "react";
 import { Box, Card, CardContent, Skeleton, Stack, Typography, alpha } from "@mui/material";
 
 // Same card used by the Job List overview row.
-export function OverviewCard({ title, value, icon, color, loading, onClick, selected }) {
+export function OverviewCard({ title, value, icon, color, loading, onClick, selected, prefix = "" }) {
   const hasValue = value !== null && value !== undefined;
   return (
     <Card
@@ -56,7 +56,7 @@ export function OverviewCard({ title, value, icon, color, loading, onClick, sele
               <Skeleton variant="text" width={52} sx={{ fontSize: 24 }} />
             ) : (
               <Typography sx={{ fontSize: { xs: 18, sm: 21 }, fontWeight: 750, lineHeight: 1.2, color: "#17212b" }}>
-                {hasValue ? Number(value).toLocaleString("en-IN") : "—"}
+                {hasValue ? `${prefix}${Number(value).toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : "—"}
               </Typography>
             )}
           </Box>

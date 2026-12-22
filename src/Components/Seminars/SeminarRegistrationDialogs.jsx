@@ -6,11 +6,12 @@ import {
 import { useTheme } from "@mui/material/styles";
 import { message } from "antd";
 import { createSeminarRegistration, updateSeminarRegistration } from "./SeminarService";
+import { SEMINAR_PAYMENT_ENABLED, collectSeminarPayment } from "./SeminarPayment";
 import { Field } from "./SeminarUi";
 import { detailGridSx, fullRow } from "./seminarStyles";
 import {
   REG_EMAIL_MAX, REG_NAME_MAX, REG_PHONE_MAX, REG_REMARK_MAX, REG_STATUS_MAX,
-  errorMessage, formatDate,
+  errorMessage, formatAmount, formatDate, isPaid,
 } from "./seminarUtils";
 
 const show = (value) =>
@@ -151,6 +152,14 @@ export function RegistrationDetailDialog({
 
 const EMPTY_REGISTRATION = { seminarId: "", name: "", phoneNumber: "", email: "", remark: "" };
 
+// The registration (form submission) has no payment field, so the verified payment reference is kept
+// in its Remark. The payment reference is never cut; only the typed remark is shortened to fit.
+const withPaymentRemark = (remark, amount, payment) => {
+  const reference = `Paid Rs ${amount} online | ${payment.orderId} | ${payment.paymentId}`;
+  const rest = remark ? ` | ${remark}` : "";
+  return `${reference}${rest}`.slice(0, Math.max(REG_REMARK_MAX, reference.length));
+};
+
 /**
  * Adds a registration on behalf of a visitor (POST /form-submission, formType SEMINAR).
  * The backend only accepts active seminars.
@@ -162,14 +171,26 @@ export function RegistrationAddDialog({ open, seminars = [], onClose, onCreated 
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // Online payment for a paid seminar: idle | processing | paid (verified by the backend)
+  const [paymentState, setPaymentState] = useState("idle");
+  const [payment, setPayment] = useState(null);
+  const [paymentNotice, setPaymentNotice] = useState(null); // { severity, text }
 
   const activeSeminars = useMemo(() => seminars.filter((item) => item.active !== false), [seminars]);
+  const selectedSeminar = useMemo(
+    () => activeSeminars.find((item) => String(item.id) === String(form.seminarId)) || null,
+    [activeSeminars, form.seminarId]
+  );
+  const needsPayment = Boolean(selectedSeminar && isPaid(selectedSeminar));
 
   useEffect(() => {
     if (!open) return;
     setForm(EMPTY_REGISTRATION);
     setErrors({});
     setError("");
+    setPaymentState("idle");
+    setPayment(null);
+    setPaymentNotice(null);
   }, [open]);
 
   const setField = (field, value) => setForm((previous) => ({ ...previous, [field]: value }));
@@ -186,6 +207,67 @@ export function RegistrationAddDialog({ open, seminars = [], onClose, onCreated 
     return next;
   };
 
+  const submitRegistration = async (paidInfo) => {
+    await createSeminarRegistration({
+      seminarId: form.seminarId,
+      name: form.name.trim(),
+      phoneNumber: form.phoneNumber.trim(),
+      email: form.email.trim(),
+      remark: paidInfo
+        ? withPaymentRemark(form.remark.trim(), selectedSeminar.amount, paidInfo)
+        : form.remark.trim(),
+    });
+  };
+
+  // Paid seminar: create order -> Razorpay checkout -> backend verification -> then save the registration.
+  const handleCollectPayment = async () => {
+    setError("");
+    setPaymentNotice(null);
+    const next = validate();
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+    setSaving(true);
+    setPaymentState("processing");
+    let paid = null;
+    try {
+      paid = await collectSeminarPayment(selectedSeminar, {
+        name: form.name.trim(),
+        phone: form.phoneNumber.trim(),
+        email: form.email.trim(),
+      });
+      setPayment(paid);
+      setPaymentState("paid");
+    } catch (paymentError) {
+      console.error("Seminar payment failed:", paymentError);
+      setPaymentState("idle");
+      if (paymentError.status === "CANCELLED") {
+        setPaymentNotice({ severity: "warning", text: "The payment window was closed. No payment was recorded." });
+      } else {
+        const text = paymentError.response
+          ? errorMessage(paymentError, "Could not start the payment.")
+          : paymentError.message || "Payment failed.";
+        const ref = paymentError.orderId ? ` (order ${paymentError.orderId})` : "";
+        setPaymentNotice({ severity: "error", text: `${text}${ref}` });
+        message.error(text);
+      }
+      setSaving(false);
+      return;
+    }
+    try {
+      await submitRegistration(paid);
+      message.success("Payment received and registration added.");
+      await onCreated?.();
+      onClose?.();
+    } catch (saveError) {
+      console.error("Registration create failed after payment:", saveError);
+      const text = errorMessage(saveError, "Unable to add registration.");
+      setError(`Payment was received (order ${paid.orderId}, payment ${paid.paymentId}) but the registration could not be saved: ${text} Click "Add registration" to save it without charging again.`);
+      message.error(text);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleSave = async () => {
     setError("");
     const next = validate();
@@ -193,13 +275,7 @@ export function RegistrationAddDialog({ open, seminars = [], onClose, onCreated 
     if (Object.keys(next).length > 0) return;
     setSaving(true);
     try {
-      await createSeminarRegistration({
-        seminarId: form.seminarId,
-        name: form.name.trim(),
-        phoneNumber: form.phoneNumber.trim(),
-        email: form.email.trim(),
-        remark: form.remark.trim(),
-      });
+      await submitRegistration(payment);
       message.success("Registration added.");
       await onCreated?.();
       onClose?.();
@@ -223,7 +299,7 @@ export function RegistrationAddDialog({ open, seminars = [], onClose, onCreated 
         <Stack spacing={1.25}>
           <TextField
             select size="small" fullWidth required label="Seminar" sx={requiredStar}
-            value={form.seminarId} disabled={saving}
+            value={form.seminarId} disabled={saving || paymentState === "paid"}
             onChange={(event) => setField("seminarId", event.target.value)}
             error={Boolean(errors.seminarId)}
             helperText={errors.seminarId || (activeSeminars.length === 0 ? "There are no active seminars." : undefined)}
@@ -265,6 +341,41 @@ export function RegistrationAddDialog({ open, seminars = [], onClose, onCreated 
             inputProps={{ maxLength: REG_REMARK_MAX }}
             helperText={`${form.remark.length}/${REG_REMARK_MAX}`}
           />
+          {needsPayment && (
+            <Box sx={{ p: 1.25, border: "1px dashed #b0bec5", borderRadius: 2 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                Paid seminar · {formatAmount(selectedSeminar)} per person
+              </Typography>
+              {paymentState === "paid" && payment ? (
+                <Alert severity="success" sx={{ mt: 1, py: 0 }}>
+                  Payment verified. Order {payment.orderId}, payment {payment.paymentId}. It is saved with the registration.
+                </Alert>
+              ) : SEMINAR_PAYMENT_ENABLED ? (
+                <>
+                  <Typography variant="caption" color="text.secondary" component="div" sx={{ my: 0.75 }}>
+                    Collect the fee online (Razorpay). The registration is saved automatically once the payment is verified.
+                    “Add registration” alone saves the registration without a payment, so it is not counted in Paid Registrations or Revenue.
+                  </Typography>
+                  <Button
+                    variant="contained" color="success" size="small" onClick={handleCollectPayment}
+                    disabled={saving} sx={{ textTransform: "none", boxShadow: "none" }}
+                    startIcon={paymentState === "processing" ? <CircularProgress size={14} color="inherit" /> : null}
+                  >
+                    {paymentState === "processing" ? "Processing payment..." : `Collect ${formatAmount(selectedSeminar)} online`}
+                  </Button>
+                </>
+              ) : (
+                <Alert severity="info" sx={{ mt: 1, py: 0 }}>
+                  Online payment is not set up (<code>VITE_RAZORPAY_KEY_ID</code> is empty). The registration can still be added without a payment.
+                </Alert>
+              )}
+              {paymentNotice && (
+                <Alert severity={paymentNotice.severity} sx={{ mt: 1, py: 0 }} onClose={() => setPaymentNotice(null)}>
+                  {paymentNotice.text}
+                </Alert>
+              )}
+            </Box>
+          )}
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 2, py: 1 }}>

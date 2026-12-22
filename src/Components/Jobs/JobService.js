@@ -145,6 +145,10 @@ export async function updateJobStatus(id, active) {
     jobTypeId: Number(job.jobTypeId),
     workTypeId: Number(job.workTypeId),
     collarTypeId: Number(job.collarTypeId),
+    // The backend replaces company and apply link on every update, so a missing value
+    // would clear them. Send the stored ones back unchanged.
+    companyId: Number(job.companyId) > 0 ? Number(job.companyId) : null,
+    jobApplyLink: job.jobApplyLink ? String(job.jobApplyLink) : null,
     experienceLevel: String(job.experienceLevel ?? "").trim(),
     description: String(job.description ?? "").trim(),
     active: Boolean(active),
@@ -239,5 +243,42 @@ export async function addJobFollowUp(applicationId, { status, callCount, remark 
     { status, callCount, remark },
     { params: withAuth() },
   );
+  return unwrap(response);
+}
+
+// Job companies (AbroadJobCompanyController, base path /api/job-settings/job-company).
+// Every call needs role + email, including GET. Create/update are multipart:
+// requestJson (JSON string) + optional "company-logo" file. On update the backend deletes the
+// stored logo when companyLogoImg is blank and ignores a new file when it is not blank.
+const COMPANY_PATH = "/api/job-settings/job-company";
+
+const companyFormData = (payload, logoFile) => {
+  const formData = new FormData();
+  formData.append("requestJson", JSON.stringify(payload));
+  if (logoFile) formData.append("company-logo", logoFile);
+  return formData;
+};
+
+export async function getJobCompanies() {
+  const response = await axiosInstance.get(COMPANY_PATH, { params: withAuth() });
+  return unwrap(response);
+}
+
+export async function createJobCompany(payload, logoFile) {
+  const response = await axiosInstance.post(COMPANY_PATH, companyFormData(payload, logoFile), {
+    params: withAuth(),
+  });
+  return unwrap(response);
+}
+
+export async function updateJobCompany(id, payload, logoFile) {
+  const response = await axiosInstance.put(`${COMPANY_PATH}/${id}`, companyFormData(payload, logoFile), {
+    params: withAuth(),
+  });
+  return unwrap(response);
+}
+
+export async function deleteJobCompany(id) {
+  const response = await axiosInstance.delete(`${COMPANY_PATH}/${id}`, { params: withAuth() });
   return unwrap(response);
 }

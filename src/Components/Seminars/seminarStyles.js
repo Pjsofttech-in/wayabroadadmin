@@ -11,6 +11,15 @@ export const overviewGridSx = {
   mb: 1.25,
 };
 
+// Eight cards (the revenue and paid-registration cards were added): 4 per row on wide screens.
+export const overviewGridWideSx = {
+  ...overviewGridSx,
+  gridTemplateColumns: {
+    ...overviewGridSx.gridTemplateColumns,
+    lg: "repeat(4, minmax(0, 1fr))",
+  },
+};
+
 export const detailGridSx = {
   display: "grid",
   gridTemplateColumns: {

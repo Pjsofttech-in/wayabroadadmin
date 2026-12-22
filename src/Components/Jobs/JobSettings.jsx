@@ -9,6 +9,7 @@ import {
   createJobSetting, deleteJobSetting, getJobSettings, updateJobSetting,
 } from "./JobService";
 import CountrySettingDialog from "./CountrySettingDialog";
+import JobCompanySettings from "./JobCompanySettings";
 
 const TYPES = [
   { key: "education", label: "Education" },
@@ -20,6 +21,7 @@ const TYPES = [
   { key: "location", label: "Location", parentLabel: "Country" },
   { key: "workType", label: "Work Type" },
   { key: "collarType", label: "Collar Type" },
+  { key: "company", label: "Company" },
 ];
 
 // Backend column limits (Collar Type name is VARCHAR(20)).
@@ -49,6 +51,7 @@ export default function JobSettings() {
   const [countryEditing, setCountryEditing] = useState(null);
 
   const loadType = useCallback(async (type = activeType) => {
+    if (type === "company") return; // Company tab loads its own data (JobCompanySettings).
     setLoading(true);
     setError("");
     try {
@@ -219,6 +222,8 @@ export default function JobSettings() {
           {TYPES.map((type) => <Tab key={type.key} value={type.key} label={type.label} />)}
         </Tabs>
       </Box>
+      {activeType === "company" ? <JobCompanySettings /> : (
+      <>
       {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError("")}>{error}</Alert>}
       <Stack direction={{ xs: "column", sm: "row" }} alignItems={{ xs: "stretch", sm: "center" }} justifyContent="space-between" spacing={1.5} sx={{ mb: 2 }}>
         <Typography variant="h6" fontWeight={600}>{currentLabel}</Typography>
@@ -288,6 +293,8 @@ export default function JobSettings() {
           </DialogActions>
         </Box>
       </Dialog>
+      )}
+      </>
       )}
       <CountrySettingDialog
         open={countryDialogOpen}

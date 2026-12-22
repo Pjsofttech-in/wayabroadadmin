@@ -6,7 +6,8 @@ import {
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { message } from "antd";
-import { getJobById, getJobSettings, updateJob } from "./JobService";
+import { getJobById, getJobCompanies, getJobSettings, updateJob } from "./JobService";
+import { isHttpUrl, validateApplyLink } from "./jobCompanyUtils";
 
 const SETTING_TYPES = [
   "education", "sector", "role", "currency", "jobType",
@@ -23,6 +24,8 @@ const asArray = (value) => {
 
 const idString = (value) =>
   value === null || value === undefined ? "" : String(value);
+
+const companyFallbackName = (record, id) => record?.companyName || `Company #${id}`;
 
 const getName = (item) =>
   item?.name ??
@@ -109,6 +112,9 @@ export default function JobDetailDialog({ open, job, canEdit = false, onClose, o
   const [mode, setMode] = useState("view");
   const [settings, setSettings] = useState(null);
   const [settingsLoading, setSettingsLoading] = useState(false);
+  // Companies are optional and come from /api/job-settings/job-company.
+  const [companies, setCompanies] = useState([]);
+  const [companiesWarning, setCompaniesWarning] = useState("");
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -158,6 +164,8 @@ export default function JobDetailDialog({ open, job, canEdit = false, onClose, o
       locationId: idString(record.locationId),
       workTypeId: idString(record.workTypeId),
       collarTypeId: idString(record.collarTypeId),
+      companyId: idString(record.companyId),
+      jobApplyLink: record.jobApplyLink ?? "",
       experienceLevel: record.experienceLevel ?? "",
       salary: idString(record.salary),
       currencyId: idString(record.currencyId),
@@ -186,6 +194,13 @@ export default function JobDetailDialog({ open, job, canEdit = false, onClose, o
         return;
       }
       setSettingsLoading(false);
+    }
+    try {
+      setCompanies(asArray(await getJobCompanies()));
+      setCompaniesWarning("");
+    } catch (companyError) {
+      console.error("Failed to load companies:", companyError);
+      setCompaniesWarning("Companies could not be loaded.");
     }
     setForm(buildForm(details || job, loadedSettings));
     setMode("edit");
@@ -269,6 +284,11 @@ export default function JobDetailDialog({ open, job, canEdit = false, onClose, o
       setError("Openings must be a whole number greater than zero.");
       return;
     }
+    const applyLinkError = validateApplyLink(form.jobApplyLink);
+    if (applyLinkError) {
+      setError(`Job Apply Link: ${applyLinkError}`);
+      return;
+    }
 
     // Same payload as the Job Form: the backend derives Country from Location.
     const payload = {
@@ -284,6 +304,9 @@ export default function JobDetailDialog({ open, job, canEdit = false, onClose, o
       jobTypeId: Number(form.jobTypeId),
       workTypeId: Number(form.workTypeId),
       collarTypeId: Number(form.collarTypeId),
+      // Optional. The backend replaces both values on every update, so always send them.
+      companyId: form.companyId ? Number(form.companyId) : null,
+      jobApplyLink: form.jobApplyLink.trim() || null,
       experienceLevel: form.experienceLevel.trim(),
       description: form.description.trim(),
       active: Boolean(form.active),
@@ -325,6 +348,12 @@ export default function JobDetailDialog({ open, job, canEdit = false, onClose, o
     </TextField>
   );
 
+  // Keep the job's current company selectable even if the company list could not be loaded.
+  const companyOptions = (() => {
+    if (!form?.companyId || companies.some((company) => String(company.id) === form.companyId)) return companies;
+    return [...companies, { id: form.companyId, name: companyFallbackName(details || job, form.companyId) }];
+  })();
+
   const data = details || job || {};
   const skills = toSkills(data);
   const isEditing = mode === "edit";
@@ -341,8 +370,14 @@ export default function JobDetailDialog({ open, job, canEdit = false, onClose, o
       <Field label="Location">{show(data.locationName)}</Field>
       <Field label="Work Type">{show(data.workTypeName)}</Field>
       <Field label="Collar Type">{show(data.collarTypeName)}</Field>
+      <Field label="Company">{show(data.companyName)}</Field>
       <Field label="Salary">
         {`${data.currencyName || ""} ${data.salary ?? "-"}`.trim()}
+      </Field>
+      <Field label="Job Apply Link" sx={fullRow}>
+        {!data.jobApplyLink ? "-" : isHttpUrl(data.jobApplyLink) ? (
+          <a href={data.jobApplyLink} target="_blank" rel="noopener noreferrer">{data.jobApplyLink}</a>
+        ) : data.jobApplyLink}
       </Field>
       <Field label="Skills" sx={fullRow}>
         {skills.length === 0 ? "-" : (
@@ -388,6 +423,25 @@ export default function JobDetailDialog({ open, job, canEdit = false, onClose, o
       {renderSelect("locationId", "Location", locations, { disabled: !form.countryId })}
       {renderSelect("workTypeId", "Work Type", settings.workType)}
       {renderSelect("collarTypeId", "Collar Type", settings.collarType)}
+      <TextField
+        select size="small" fullWidth label="Company" value={form.companyId} disabled={saving}
+        onChange={(event) => setField("companyId", event.target.value)}
+        error={Boolean(companiesWarning)} helperText={companiesWarning || undefined}
+      >
+        <MenuItem value="">No company</MenuItem>
+        {companyOptions.map((company) => (
+          <MenuItem key={company.id} value={idString(company.id)}>{company.name || `Company #${company.id}`}</MenuItem>
+        ))}
+      </TextField>
+      <Box sx={fullRow}>
+        <TextField
+          size="small" fullWidth label="Job Apply Link" value={form.jobApplyLink} disabled={saving}
+          onChange={(event) => setField("jobApplyLink", event.target.value)}
+          placeholder="https://example.com/apply"
+          error={Boolean(validateApplyLink(form.jobApplyLink))}
+          helperText={validateApplyLink(form.jobApplyLink) || undefined}
+        />
+      </Box>
       <TextField
         size="small" fullWidth required label="Salary" sx={requiredStar}
         value={form.salary} disabled={saving}

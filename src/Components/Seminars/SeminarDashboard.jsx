@@ -3,15 +3,15 @@ import { useNavigate } from "react-router-dom";
 import { Alert, Box, Button, Chip, Paper, Skeleton, Stack, Typography } from "@mui/material";
 import {
   CheckCircleOutlineRounded, EventAvailableRounded, EventNoteRounded, GroupsRounded,
-  MoneyOffRounded, PaymentsRounded,
+  CurrencyRupeeRounded, MoneyOffRounded, PaymentsRounded,
 } from "@mui/icons-material";
 import { getJobSettings } from "../Jobs/JobService";
 import { getSeminarRegistrations, getSeminars } from "./SeminarService";
 import { OverviewCard } from "./SeminarUi";
-import { overviewGridSx } from "./seminarStyles";
+import { overviewGridWideSx } from "./seminarStyles";
 import {
-  asArray, compareSeminars, errorMessage, formatAmount, formatDate, formatTime, isPaid,
-  isUpcoming, resolveLocation,
+  asArray, compareSeminars, errorMessage, formatAmount, formatCount, formatDate, formatRevenue, formatTime,
+  getTotalRegistrations, getTotalRevenue, isPaid, isUpcoming, resolveLocation, sumKnown,
 } from "./seminarUtils";
 
 const SEMINARS_BASE = "/wayabroadadmin/admin/seminars";
@@ -95,8 +95,21 @@ export default function SeminarDashboard() {
       upcoming: rows.filter((item) => isUpcoming(item, now)).length,
       free: rows.filter((item) => !isPaid(item)).length,
       paid: rows.filter(isPaid).length,
+      // Per-seminar figures come from the backend (SUCCESS seminar orders); these are their sums.
+      paidRegistrations: sumKnown(rows, getTotalRegistrations),
+      revenue: sumKnown(rows, getTotalRevenue),
     };
   }, [rows]);
+
+  const topRevenue = useMemo(
+    () => rows
+      .map((item) => ({ ...item, revenueValue: getTotalRevenue(item), paidCount: getTotalRegistrations(item) }))
+      .filter((item) => item.revenueValue !== null && item.revenueValue > 0)
+      .sort((a, b) => b.revenueValue - a.revenueValue)
+      .slice(0, 6),
+    [rows]
+  );
+  const maxRevenue = topRevenue[0]?.revenueValue || 1;
 
   const upcomingSeminars = useMemo(() => {
     const now = new Date();
@@ -128,6 +141,8 @@ export default function SeminarDashboard() {
     { title: "Free Seminars", value: stats.free, icon: <MoneyOffRounded />, color: "#17A2B8", onClick: goList },
     { title: "Paid Seminars", value: stats.paid, icon: <PaymentsRounded />, color: "#D49A16", onClick: goList },
     { title: "Registrations", value: registrations ? registrations.length : null, icon: <GroupsRounded />, color: "#E0674F", onClick: goRegistrations },
+    { title: "Paid Registrations", value: stats.paidRegistrations, icon: <GroupsRounded />, color: "#478d79", onClick: goList },
+    { title: "Total Revenue", value: stats.revenue, prefix: "₹", icon: <CurrencyRupeeRounded />, color: "#29965A", onClick: goList },
   ];
 
   return (
@@ -135,7 +150,7 @@ export default function SeminarDashboard() {
       {error && <Alert severity="error" sx={{ mb: 1, py: 0 }} onClose={() => setError("")}>{error}</Alert>}
       {warning && <Alert severity="warning" sx={{ mb: 1, py: 0 }} onClose={() => setWarning("")}>{warning}</Alert>}
 
-      <Box sx={overviewGridSx}>
+      <Box sx={overviewGridWideSx}>
         {cards.map((card) => <OverviewCard key={card.title} loading={loading} {...card} />)}
       </Box>
 
@@ -195,6 +210,33 @@ export default function SeminarDashboard() {
                   </Stack>
                   <Box sx={{ height: 6, borderRadius: 3, bgcolor: "#eef2f7", mt: 0.25 }}>
                     <Box sx={{ height: "100%", width: `${Math.max(4, (item.count / maxCount) * 100)}%`, borderRadius: 3, bgcolor: "#2980B9" }} />
+                  </Box>
+                </Box>
+              ))}
+            </Stack>
+          )}
+        </Panel>
+
+        <Panel title="Revenue by seminar" actionLabel="View all" onAction={goList}>
+          {loading ? (
+            <Skeleton variant="rounded" height={90} />
+          ) : topRevenue.length === 0 ? (
+            <EmptyText>No paid registrations yet.</EmptyText>
+          ) : (
+            <Stack spacing={0.9}>
+              {topRevenue.map((item) => (
+                <Box key={item.id} sx={{ minWidth: 0 }}>
+                  <Stack direction="row" justifyContent="space-between" spacing={1}>
+                    <Typography variant="body2" noWrap sx={{ minWidth: 0 }}>{item.seminarTitle}</Typography>
+                    <Typography variant="body2" fontWeight={700} sx={{ whiteSpace: "nowrap" }}>
+                      {formatRevenue(item.revenueValue)}
+                      <Typography component="span" variant="caption" color="text.secondary">
+                        {` · ${formatCount(item.paidCount)} paid`}
+                      </Typography>
+                    </Typography>
+                  </Stack>
+                  <Box sx={{ height: 6, borderRadius: 3, bgcolor: "#eef2f7", mt: 0.25 }}>
+                    <Box sx={{ height: "100%", width: `${Math.max(4, (item.revenueValue / maxRevenue) * 100)}%`, borderRadius: 3, bgcolor: "#29965A" }} />
                   </Box>
                 </Box>
               ))}
