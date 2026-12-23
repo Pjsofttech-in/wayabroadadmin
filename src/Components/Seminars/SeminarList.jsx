@@ -13,17 +13,44 @@ import SeminarDetailDialog from "./SeminarDetailDialog";
 import { OverviewCard } from "./SeminarUi";
 import { filterPanelSx, overviewGridWideSx, tableSx } from "./seminarStyles";
 import {
-  asArray, compareSeminars, errorMessage, formatAmount, formatCount, formatDate, formatRevenue, formatTime, getCountryId,
+  asArray, compareSeminars, errorMessage, formatAmount, formatCount, formatDate, formatRevenue, formatTime,
   getTotalRegistrations, getTotalRevenue, sumKnown,
-  getName, isPaid, isUpcoming, normalizeDate, resolveLocation,
+  isPaid, isUpcoming, normalizeDate, resolveLocation,
 } from "./seminarUtils";
 
 const SEMINARS_BASE = "/wayabroadadmin/admin/seminars";
 
+// Wide screens: all 8 overview cards on one line, with tighter spacing and wrapping titles.
+const oneLineCardsSx = {
+  ...overviewGridWideSx,
+  gridTemplateColumns: { ...overviewGridWideSx.gridTemplateColumns, lg: "repeat(8, minmax(0, 1fr))" },
+  "& .MuiCardContent-root": { px: { lg: 0.75 } },
+  "& .MuiCardContent-root > .MuiStack-root": { gap: { lg: 0.75 } },
+  "& .MuiCardContent-root > .MuiStack-root > *": { ml: { lg: "0 !important" } },
+  "& .MuiCardContent-root > .MuiStack-root > :first-of-type": {
+    width: { lg: 28 }, height: { lg: 28 }, flexBasis: { lg: 28 },
+  },
+  "& .MuiTypography-overline": {
+    whiteSpace: { lg: "normal" }, letterSpacing: { lg: 0 }, fontSize: { lg: 9 }, minHeight: { lg: "2.6em" },
+  },
+};
+
+// Type, Status, When, Date from and Date to on one line from tablet width up.
+const oneLineFiltersSx = (open) => {
+  const base = filterPanelSx(open);
+  return {
+    ...base,
+    boxSizing: "border-box",
+    gridTemplateColumns: {
+      ...base.gridTemplateColumns,
+      md: "repeat(5, minmax(0, 1fr))",
+      lg: "repeat(5, minmax(0, 1fr))",
+    },
+  };
+};
+
 const EMPTY_FILTERS = {
   keyword: "",
-  countryId: "",
-  locationId: "",
   seminarType: "",
   active: "",
   timeline: "",
@@ -90,12 +117,10 @@ export default function SeminarList() {
     const now = new Date();
     return rows.filter((item) => {
       if (keyword) {
-        const haystack = [item.seminarTitle, item.address, item.locationName, item.countryName, item.information]
+        const haystack = [item.seminarTitle, item.address, item.information]
           .filter(Boolean).join(" ").toLowerCase();
         if (!haystack.includes(keyword)) return false;
       }
-      if (filters.countryId && String(item.countryId) !== filters.countryId) return false;
-      if (filters.locationId && String(item.locationId) !== filters.locationId) return false;
       if (filters.seminarType && (isPaid(item) ? "PAID" : "FREE") !== filters.seminarType) return false;
       if (filters.active !== "" && (item.active !== false) !== (filters.active === "true")) return false;
       if (filters.timeline === "upcoming" && !isUpcoming(item, now)) return false;
@@ -123,11 +148,7 @@ export default function SeminarList() {
 
   const changeFilter = (name, value) => {
     setPage(1);
-    setFilters((previous) => {
-      const next = { ...previous, [name]: value };
-      if (name === "countryId") next.locationId = "";
-      return next;
-    });
+    setFilters((previous) => ({ ...previous, [name]: value }));
   };
 
   const toggleFilter = (name, value) => changeFilter(name, filters[name] === value ? "" : value);
@@ -138,20 +159,9 @@ export default function SeminarList() {
   };
 
   const activeFilterCount = [
-    filters.keyword.trim(), filters.countryId, filters.locationId, filters.seminarType,
+    filters.keyword.trim(), filters.seminarType,
     filters.active, filters.timeline, filters.dateFrom, filters.dateTo,
   ].filter((value) => value !== "").length;
-
-  const countryOptions = useMemo(
-    () => settings.country.slice().sort((a, b) => getName(a).localeCompare(getName(b), undefined, { sensitivity: "base" })),
-    [settings.country]
-  );
-  const locationOptions = useMemo(
-    () => settings.location
-      .filter((item) => !filters.countryId || String(getCountryId(item)) === filters.countryId)
-      .sort((a, b) => getName(a).localeCompare(getName(b), undefined, { sensitivity: "base" })),
-    [settings.location, filters.countryId]
-  );
 
   const handleDelete = async (id) => {
     try {
@@ -196,8 +206,6 @@ export default function SeminarList() {
     { title: "Seminar Title", dataIndex: "seminarTitle", key: "seminarTitle", ellipsis: true, render: text },
     { title: "Date", dataIndex: "seminarDate", key: "seminarDate", width: 110, render: (value) => formatDate(value) },
     { title: "Time", dataIndex: "seminarTime", key: "seminarTime", width: 85, responsive: ["sm"], render: (value) => formatTime(value) },
-    { title: "Country", dataIndex: "countryName", key: "countryName", width: 110, ellipsis: true, responsive: ["lg"], render: text },
-    { title: "Location", dataIndex: "locationName", key: "locationName", width: 120, ellipsis: true, responsive: ["md"], render: text },
     {
       title: "Type", key: "seminarType", width: 70, responsive: ["sm"],
       render: (_, record) => (
@@ -208,7 +216,7 @@ export default function SeminarList() {
     },
     { title: "Fee", key: "amount", width: 90, ellipsis: true, responsive: ["md"], render: (_, record) => formatAmount(record) },
     {
-      title: "Paid Reg.", key: "totalRegistrations", width: 80, align: "right", responsive: ["md"],
+      title: "Total Reg.", key: "totalRegistrations", width: 80, align: "right", responsive: ["md"],
       render: (_, record) => formatCount(getTotalRegistrations(record)),
     },
     {
@@ -290,7 +298,7 @@ export default function SeminarList() {
         <Alert severity="warning" sx={{ mb: 1, py: 0 }} onClose={() => setWarning("")}>{warning}</Alert>
       )}
 
-      <Box sx={overviewGridWideSx}>
+      <Box sx={oneLineCardsSx}>
         {overviewCards.map((card) => <OverviewCard key={card.title} loading={loading} {...card} />)}
       </Box>
 
@@ -334,9 +342,7 @@ export default function SeminarList() {
         )}
       </Stack>
 
-      <Box sx={filterPanelSx(filtersOpen)}>
-        {selectFilter("countryId", "Country", countryOptions.map((item) => ({ value: String(item.id), label: getName(item) || `#${item.id}` })))}
-        {selectFilter("locationId", "Location", locationOptions.map((item) => ({ value: String(item.id), label: getName(item) || `#${item.id}` })))}
+      <Box sx={oneLineFiltersSx(filtersOpen)}>
         {selectFilter("seminarType", "Type", [{ value: "FREE", label: "Free" }, { value: "PAID", label: "Paid" }])}
         {selectFilter("active", "Status", [{ value: "true", label: "Active" }, { value: "false", label: "Inactive" }])}
         {selectFilter("timeline", "When", [{ value: "upcoming", label: "Upcoming" }, { value: "past", label: "Past" }])}
@@ -384,7 +390,6 @@ export default function SeminarList() {
         seminar={detailSeminar}
         canEdit={canEdit}
         settings={settings}
-        onSettingsChange={setSettings}
         onClose={() => setDetailOpen(false)}
         onUpdated={load}
       />

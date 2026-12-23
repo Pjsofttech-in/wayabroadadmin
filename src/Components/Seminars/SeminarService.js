@@ -9,8 +9,7 @@ import { buildSeminarPayload, formFromSeminar, normalizeTime } from "./seminarUt
 //   PUT    /api/seminars/{id}       -> multipart, same parts
 //   DELETE /api/seminars/{id}
 // Write calls need role + email query params, like every other admin API here.
-// A seminar's location is a Job Settings location (/admin/job-settings/location), so the
-// Country / Location lists come from JobService.getJobSettings.
+// The venue link is `gmapLink`. `locationId` is only carried over from older records.
 
 const authParams = () => ({
   role: sessionStorage.getItem("role") || "",
@@ -60,12 +59,9 @@ export async function deleteSeminar(id) {
 export async function updateSeminarStatus(id, active) {
   const seminar = await getSeminarById(id);
   if (!seminar || typeof seminar !== "object") throw new Error("Could not load the seminar to update.");
-  if (!seminar.locationId) {
-    throw new Error("This seminar has no location. Open it and edit it to change the status.");
-  }
   const form = formFromSeminar({ ...seminar, seminarTime: normalizeTime(seminar.seminarTime) });
   const payload = buildSeminarPayload(
-    { ...form, locationId: String(seminar.locationId), active },
+    { ...form, active },
     seminar.imageS3Url || ""
   );
   return updateSeminar(id, payload, null);

@@ -1,15 +1,10 @@
-import React, { useMemo, useState } from "react";
+import React from "react";
 import {
-  Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel,
-  InputAdornment, MenuItem, Stack, Switch, TextField, Typography,
+  Box, Button, FormControlLabel, IconButton, InputAdornment, MenuItem, Stack, Switch, TextField, Typography,
 } from "@mui/material";
-import { DeleteOutlineRounded, ImageOutlined, UploadFileRounded } from "@mui/icons-material";
-import { message } from "antd";
-import { createJobSetting, getJobSettings } from "../Jobs/JobService";
-import CountrySettingDialog from "../Jobs/CountrySettingDialog";
+import { DeleteOutlineRounded, ImageOutlined, UploadFileRounded, OpenInNewRounded, PlaceOutlined } from "@mui/icons-material";
 import {
-  ADDRESS_MAX, SEMINAR_TYPE_OPTIONS, TITLE_MAX, asArray, errorMessage, getCountryId,
-  getName, idString, isActive,
+  ADDRESS_MAX, GMAP_LINK_MAX, SEMINAR_TYPE_OPTIONS, TITLE_MAX, isWebLink,
 } from "./seminarUtils";
 
 // Layout: each field gets a fixed width sized to its content (full width on mobile)
@@ -30,99 +25,21 @@ const fieldSx = {
   "& .MuiInputLabel-root": { maxWidth: "calc(100% - 28px)" },
   "& .MuiInputLabel-asterisk": { color: "#f44336" },
 };
-const addButtonSx = { flexShrink: 0, whiteSpace: "nowrap", textTransform: "none", minHeight: 40 };
 
 /**
  * Seminar form body shared by the Create Seminar page and the edit popup.
- * `settings` is { country: [], location: [] } from Job Settings (owned by the parent
- * so a country/location added here is visible everywhere).
  */
 export default function SeminarFormFields({
   form, setForm, errors = {}, showErrors = false, disabled = false,
-  settings, onSettingsChange, image,
+  image,
 }) {
-  const [locationDialogOpen, setLocationDialogOpen] = useState(false);
-  const [newLocationName, setNewLocationName] = useState("");
-  const [locationSaving, setLocationSaving] = useState(false);
-  const [countryDialogOpen, setCountryDialogOpen] = useState(false);
-
   const setField = (field, value) => setForm((previous) => ({ ...previous, [field]: value }));
   const fieldError = (field) => (showErrors ? errors[field] : undefined);
 
-  const countries = useMemo(
-    () => asArray(settings?.country).slice().sort((a, b) =>
-      getName(a).localeCompare(getName(b), undefined, { sensitivity: "base" })),
-    [settings?.country]
-  );
-  const locations = useMemo(
-    () => asArray(settings?.location)
-      .filter((item) => !form.countryId || String(getCountryId(item)) === String(form.countryId))
-      .sort((a, b) => getName(a).localeCompare(getName(b), undefined, { sensitivity: "base" })),
-    [settings?.location, form.countryId]
-  );
-
-  const countryValue = countries.some((item) => String(item.id) === form.countryId) ? form.countryId : "";
-  const locationValue = locations.some((item) => String(item.id) === form.locationId) ? form.locationId : "";
   const isPaidSeminar = form.seminarType === "PAID";
 
   const handleTypeChange = (value) =>
     setForm((previous) => ({ ...previous, seminarType: value, amount: value === "FREE" ? "" : previous.amount }));
-
-  const handleCountryChange = (countryId) =>
-    setForm((previous) => ({ ...previous, countryId, locationId: "" }));
-
-  const handleCountrySaved = (refreshedCountries, created) => {
-    const record = created?.data?.data ?? created?.data ?? created;
-    const createdId = record?.id ?? record?.countryId;
-    const createdName = getName(record).trim().toLowerCase();
-    const match = refreshedCountries.find((item) =>
-      (createdId != null && String(item.id) === String(createdId)) ||
-      (createdName && getName(item).trim().toLowerCase() === createdName));
-    onSettingsChange?.({ ...settings, country: refreshedCountries });
-    if (match && isActive(match)) {
-      setForm((previous) => ({ ...previous, countryId: idString(match.id), locationId: "" }));
-    }
-  };
-
-  const handleAddLocation = async (event) => {
-    event.preventDefault();
-    // React forwards submit events from a dialog to ancestor forms; keep this one local.
-    event.stopPropagation();
-    const name = newLocationName.trim();
-    if (!name) {
-      message.error("Location name is required.");
-      return;
-    }
-    if (!form.countryId) {
-      message.error("Select a country first.");
-      return;
-    }
-    setLocationSaving(true);
-    try {
-      // Same payload Job Settings uses for a location.
-      const created = await createJobSetting("location", {
-        location: name,
-        countryId: Number(form.countryId),
-        active: true,
-      });
-      const refreshed = asArray(await getJobSettings("location"));
-      onSettingsChange?.({ ...settings, location: refreshed });
-      const record = created?.data?.data ?? created?.data ?? created;
-      const match = refreshed.find((item) =>
-        (record?.id != null && String(item.id) === String(record.id)) ||
-        (String(getCountryId(item)) === String(form.countryId) &&
-          getName(item).trim().toLowerCase() === name.toLowerCase()));
-      if (match) setField("locationId", idString(match.id));
-      message.success("Location created.");
-      setLocationDialogOpen(false);
-      setNewLocationName("");
-    } catch (error) {
-      console.error("Failed to create location:", error);
-      message.error(errorMessage(error, "Could not save location."));
-    } finally {
-      setLocationSaving(false);
-    }
-  };
 
   const handleFile = (event) => {
     const selected = event.target.files?.[0];
@@ -198,58 +115,26 @@ export default function SeminarFormFields({
               helperText={fieldError("seminarTime")}
             />
           </Box>
-          <Box sx={fieldBox(390)}>
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={0.75} alignItems={{ xs: "stretch", sm: "flex-start" }} sx={{ minWidth: 0, width: "100%" }}>
-              <Box sx={{ minWidth: 0, flex: 1 }}>
-                <TextField
-                  select size="small" sx={fieldSx} fullWidth required label="Country"
-                  value={countryValue} disabled={disabled}
-                  onChange={(event) => handleCountryChange(event.target.value)}
-                  error={Boolean(fieldError("countryId"))}
-                  helperText={fieldError("countryId")}
-                >
-                  <MenuItem value="">Select Country</MenuItem>
-                  {countries.map((item) => (
-                    <MenuItem key={item.id} value={idString(item.id)} disabled={!isActive(item)}>
-                      {getName(item) || `#${item.id}`}{!isActive(item) ? " (Inactive)" : ""}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </Box>
-              <Button variant="outlined" size="small" onClick={() => setCountryDialogOpen(true)} disabled={disabled} sx={addButtonSx}>
-                Add Country
-              </Button>
-            </Stack>
-          </Box>
-          <Box sx={fieldBox(390)}>
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={0.75} alignItems={{ xs: "stretch", sm: "flex-start" }} sx={{ minWidth: 0, width: "100%" }}>
-              <Box sx={{ minWidth: 0, flex: 1 }}>
-                <TextField
-                  select size="small" sx={fieldSx} fullWidth required label="Location"
-                  value={locationValue} disabled={disabled || !form.countryId}
-                  onChange={(event) => setField("locationId", event.target.value)}
-                  error={Boolean(fieldError("locationId"))}
-                  helperText={
-                    fieldError("locationId") ||
-                    (form.countryId && locations.length === 0 ? "No location for this country yet. Use Add Location." : undefined)
-                  }
-                >
-                  <MenuItem value="">Select Location</MenuItem>
-                  {locations.map((item) => (
-                    <MenuItem key={item.id} value={idString(item.id)} disabled={!isActive(item)}>
-                      {getName(item) || `#${item.id}`}{!isActive(item) ? " (Inactive)" : ""}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </Box>
-              <Button
-                variant="outlined" size="small" sx={addButtonSx}
-                onClick={() => { setNewLocationName(""); setLocationDialogOpen(true); }}
-                disabled={disabled || locationSaving || !form.countryId}
-              >
-                Add Location
-              </Button>
-            </Stack>
+          <Box sx={fieldBox(450)}>
+            <TextField
+              type="url" size="small" sx={fieldSx} fullWidth required label="Google Maps Link"
+              value={form.gmapLink} disabled={disabled}
+              onChange={(event) => setField("gmapLink", event.target.value)}
+              inputProps={{ maxLength: GMAP_LINK_MAX }}
+              placeholder="https://maps.app.goo.gl/..."
+              error={Boolean(fieldError("gmapLink"))}
+              helperText={fieldError("gmapLink") || "Paste the venue link from Google Maps (Share > Copy link)."}
+              InputProps={{
+                startAdornment: <InputAdornment position="start"><PlaceOutlined fontSize="small" /></InputAdornment>,
+                endAdornment: isWebLink(form.gmapLink) ? (
+                  <InputAdornment position="end">
+                    <IconButton size="small" component="a" href={form.gmapLink.trim()} target="_blank" rel="noopener noreferrer" aria-label="Open map link">
+                      <OpenInNewRounded fontSize="small" />
+                    </IconButton>
+                  </InputAdornment>
+                ) : null,
+              }}
+            />
           </Box>
           <Box sx={{ width: "100%", maxWidth: 800 }}>
             <TextField
@@ -327,31 +212,6 @@ export default function SeminarFormFields({
         />
       </Box>
 
-      <CountrySettingDialog
-        open={countryDialogOpen}
-        onClose={() => setCountryDialogOpen(false)}
-        onSaved={handleCountrySaved}
-      />
-
-      <Dialog open={locationDialogOpen} onClose={() => !locationSaving && setLocationDialogOpen(false)} fullWidth maxWidth="xs">
-        <Box component="form" onSubmit={handleAddLocation}>
-          <DialogTitle>Add Location</DialogTitle>
-          <DialogContent>
-            <TextField
-              autoFocus fullWidth required margin="dense" label="Location Name"
-              value={newLocationName}
-              onChange={(event) => setNewLocationName(event.target.value)}
-              inputProps={{ maxLength: 255 }}
-            />
-          </DialogContent>
-          <DialogActions sx={{ px: 3, pb: 2 }}>
-            <Button onClick={() => setLocationDialogOpen(false)} disabled={locationSaving}>Cancel</Button>
-            <Button type="submit" variant="contained" disabled={locationSaving}>
-              {locationSaving ? "Saving..." : "Create"}
-            </Button>
-          </DialogActions>
-        </Box>
-      </Dialog>
     </Stack>
   );
 }

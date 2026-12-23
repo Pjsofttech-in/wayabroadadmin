@@ -4,6 +4,7 @@
 
 export const TITLE_MAX = 100; // SeminarRequestDTO.seminarTitle @Size(max = 100)
 export const ADDRESS_MAX = 500; // SeminarRequestDTO.address @Size(max = 500)
+export const GMAP_LINK_MAX = 500; // Seminar.gmapLink column length
 export const AMOUNT_MAX = 99999999.99; // Seminar.amount precision 10, scale 2
 export const IMAGE_MAX_BYTES = 5 * 1024 * 1024; // frontend guard only (server limit is not in the shared code)
 
@@ -146,6 +147,9 @@ export const sumKnown = (rows, getter) => {
   return known ? total : null;
 };
 
+// Only http(s) links are accepted and rendered as clickable.
+export const isWebLink = (value) => /^https?:\/\/[^\s/]+\.[^\s]+$/i.test(String(value ?? "").trim());
+
 export const todayInput = () => {
   const now = new Date();
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
@@ -164,6 +168,7 @@ export const EMPTY_SEMINAR_FORM = {
   countryId: "",
   locationId: "",
   address: "",
+  gmapLink: "",
   information: "",
   active: true,
 };
@@ -180,6 +185,7 @@ export const formFromSeminar = (seminar, locations = []) => {
     countryId: idString(seminar?.countryId ?? getCountryId(location)),
     locationId: idString(seminar?.locationId),
     address: seminar?.address ?? "",
+    gmapLink: seminar?.gmapLink ?? "",
     information: seminar?.information ?? "",
     active: seminar?.active !== false,
   };
@@ -196,10 +202,11 @@ export const validateSeminarForm = (form) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(form.seminarDate)) errors.seminarDate = "Seminar date is required.";
   if (!/^\d{2}:\d{2}$/.test(form.seminarTime)) errors.seminarTime = "Seminar time is required.";
 
-  if (!form.countryId) errors.countryId = "Select a country.";
-  if (!form.locationId || !Number.isInteger(Number(form.locationId)) || Number(form.locationId) <= 0) {
-    errors.locationId = "Select a location.";
-  }
+  // SeminarRequestDTO.gmapLink is @NotBlank; the column holds 500 characters.
+  const gmapLink = form.gmapLink.trim();
+  if (!gmapLink) errors.gmapLink = "Google Maps link is required.";
+  else if (gmapLink.length > GMAP_LINK_MAX) errors.gmapLink = `Link cannot exceed ${GMAP_LINK_MAX} characters.`;
+  else if (!isWebLink(gmapLink)) errors.gmapLink = "Enter a full link starting with https://";
 
   if (!["FREE", "PAID"].includes(form.seminarType)) {
     errors.seminarType = "Seminar type must be Free or Paid.";
@@ -227,7 +234,9 @@ export const buildSeminarPayload = (form, keepImageUrl = "") => ({
   seminarTime: form.seminarTime,
   address: form.address.trim() || null,
   information: form.information.trim() || null,
-  locationId: Number(form.locationId),
+  gmapLink: form.gmapLink.trim() || null,
+  // Not editable any more. An existing value is sent back so an update does not lose it.
+  locationId: form.locationId ? Number(form.locationId) : null,
   imageS3Url: keepImageUrl || "",
   seminarType: form.seminarType, // must be upper case: the backend uses SeminarType.valueOf()
   amount: form.seminarType === "PAID" ? Number(form.amount) : 0,
@@ -242,7 +251,7 @@ export const validateImageFile = (file) => {
   return "";
 };
 
-// A seminar only stores locationId. Country and location names come from Job Settings.
+// Older seminars may have a locationId. Country and location names come from Job Settings.
 export const resolveLocation = (locationId, locations = []) => {
   const location = asArray(locations).find((item) => String(item.id) === String(locationId));
   return {

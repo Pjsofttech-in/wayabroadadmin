@@ -1,20 +1,19 @@
 import React, { useEffect, useState } from "react";
 import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent,
-  DialogTitle, LinearProgress, Stack, Typography, useMediaQuery,
+  DialogTitle, LinearProgress, Link, Stack, Typography, useMediaQuery,
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { message } from "antd";
-import { getJobSettings } from "../Jobs/JobService";
 import { getSeminarById, updateSeminar } from "./SeminarService";
 import SeminarFormFields from "./SeminarFormFields";
 import useSeminarImage from "./useSeminarImage";
 import { Field } from "./SeminarUi";
 import { detailGridSx, fullRow } from "./seminarStyles";
 import {
-  asArray, buildSeminarPayload, errorMessage, formFromSeminar, formatAmount, formatCount, formatDate, formatRevenue,
+  buildSeminarPayload, errorMessage, formFromSeminar, formatAmount, formatCount, formatDate, formatRevenue,
   getTotalRegistrations, getTotalRevenue,
-  formatTime, isPaid, resolveLocation, validateSeminarForm,
+  formatTime, isPaid, isWebLink, resolveLocation, validateSeminarForm,
 } from "./seminarUtils";
 
 const show = (value) =>
@@ -26,7 +25,7 @@ const show = (value) =>
  * update it in place (same fields, validation and payload as the Create Seminar page).
  */
 export default function SeminarDetailDialog({
-  open, seminar, canEdit = false, settings, onSettingsChange, onClose, onUpdated,
+  open, seminar, canEdit = false, settings, onClose, onUpdated,
 }) {
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
@@ -36,7 +35,6 @@ export default function SeminarDetailDialog({
   const [mode, setMode] = useState("view");
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
-  const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState("");
   const [showErrors, setShowErrors] = useState(false);
   const image = useSeminarImage();
@@ -70,29 +68,13 @@ export default function SeminarDetailDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, seminarId]);
 
-  const startEdit = async () => {
+  const startEdit = () => {
     setError("");
-    setPreparing(true);
-    let current = settings;
-    try {
-      // The list normally has these already; reload only if they are missing.
-      if (asArray(current?.country).length === 0 || asArray(current?.location).length === 0) {
-        const [country, location] = await Promise.all([getJobSettings("country"), getJobSettings("location")]);
-        current = { country: asArray(country), location: asArray(location) };
-        onSettingsChange?.(current);
-      }
-    } catch (settingsError) {
-      console.error("Failed to load countries and locations:", settingsError);
-      setError(errorMessage(settingsError, "Unable to load countries and locations."));
-      setPreparing(false);
-      return;
-    }
     const record = details || seminar;
-    setForm(formFromSeminar(record, asArray(current?.location)));
+    setForm(formFromSeminar(record));
     image.reset(record?.imageS3Url || "");
     setShowErrors(false);
     setMode("edit");
-    setPreparing(false);
   };
 
   const cancelEdit = () => {
@@ -155,8 +137,16 @@ export default function SeminarDetailDialog({
         <Field label="Fee">{formatAmount(data)}</Field>
         <Field label="Paid Registrations">{formatCount(getTotalRegistrations(data))}</Field>
         <Field label="Total Revenue">{formatRevenue(getTotalRevenue(data))}</Field>
-        <Field label="Country">{show(countryName)}</Field>
-        <Field label="Location">{show(locationName)}</Field>
+        {/* Only older seminars have a saved country / location. */}
+        {countryName && <Field label="Country">{countryName}</Field>}
+        {locationName && <Field label="Location">{locationName}</Field>}
+        <Field label="Google Maps Link" sx={fullRow}>
+          {isWebLink(data.gmapLink) ? (
+            <Link href={data.gmapLink.trim()} target="_blank" rel="noopener noreferrer" sx={{ wordBreak: "break-all" }}>
+              Open in Google Maps
+            </Link>
+          ) : show(data.gmapLink)}
+        </Field>
         <Field label="Venue Address" sx={fullRow}>
           <Box component="span" sx={{ whiteSpace: "pre-wrap" }}>{show(data.address)}</Box>
         </Field>
@@ -200,8 +190,6 @@ export default function SeminarDetailDialog({
             errors={errors}
             showErrors={showErrors}
             disabled={saving}
-            settings={settings}
-            onSettingsChange={onSettingsChange}
             image={image}
           />
         ) : renderView()}
@@ -227,8 +215,7 @@ export default function SeminarDetailDialog({
               <Button
                 variant="contained"
                 onClick={startEdit}
-                disabled={preparing || loading}
-                startIcon={preparing ? <CircularProgress size={16} color="inherit" /> : null}
+                disabled={loading}
                 sx={{ textTransform: "none", boxShadow: "none" }}
               >
                 Edit
