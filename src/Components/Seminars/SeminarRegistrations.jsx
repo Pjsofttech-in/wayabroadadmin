@@ -132,7 +132,7 @@ export default function SeminarRegistrations() {
 
   const text = (value) => value || "-";
   const columns = [
-    { title: "ID", dataIndex: "id", key: "id", width: 56, responsive: ["md"] },
+    { title: "Sr. No.", key: "serial", width: 72, responsive: ["md"], render: (_, __, index) => (page - 1) * pageSize + index + 1 },
     { title: "Name", dataIndex: "name", key: "name", ellipsis: true, render: text },
     { title: "Phone", dataIndex: "phoneNumber", key: "phoneNumber", width: 125, render: text },
     { title: "Email", dataIndex: "email", key: "email", width: 190, ellipsis: true, responsive: ["lg"], render: text },

@@ -196,7 +196,7 @@ export default function SeminarList() {
 
   const text = (value) => value || "-";
   const columns = [
-    { title: "ID", dataIndex: "id", key: "id", width: 56, responsive: ["md"] },
+    { title: "Sr. No.", key: "serial", width: 72, responsive: ["md"], render: (_, __, index) => (page - 1) * pageSize + index + 1 },
     {
       title: "", dataIndex: "imageS3Url", key: "image", width: 52, responsive: ["lg"],
       render: (url) => url
@@ -204,7 +204,9 @@ export default function SeminarList() {
         : null,
     },
     { title: "Seminar Title", dataIndex: "seminarTitle", key: "seminarTitle", ellipsis: true, render: text },
-    { title: "Date", dataIndex: "seminarDate", key: "seminarDate", width: 110, render: (value) => formatDate(value) },
+    // Shows "-" until the backend returns createdAt in SeminarResponseDTO.
+    { title: "Created At", dataIndex: "createdAt", key: "createdAt", width: 110, render: (value) => formatDate(value) },
+    { title: "Seminar Date", dataIndex: "seminarDate", key: "seminarDate", width: 110, render: (value) => formatDate(value) },
     { title: "Time", dataIndex: "seminarTime", key: "seminarTime", width: 85, responsive: ["sm"], render: (value) => formatTime(value) },
     {
       title: "Type", key: "seminarType", width: 70, responsive: ["sm"],
