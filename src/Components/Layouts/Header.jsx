@@ -17,6 +17,7 @@ import {
 } from "@mui/material";
 import AccountCircle from "@mui/icons-material/AccountCircle";
 import logo from "../../assets/Images/LOGO.png"; // Adjust the path as needed
+import { logoutStaff } from "../AllLogin/LoginService";
 import { logout } from "../Common/authUtils"; // Adjust path as needed
 
 const Header = memo(() => {
@@ -49,19 +50,7 @@ const Header = memo(() => {
 
   const handleProfileClick = () => {
     handleClose();
-    // Route based on role
-    if (role === "superAdmin") {
-      navigate("/admin/Admin-Profile");
-    } else if (role === "branch") {
-      // const branchId = sessionStorage.getItem("branchId"); // Get the branch ID from sessionStorage
-      navigate(`/admin/BranchProfile`); // Navigate to the branch profile with the ID
-    } else if (role === "department") {
-      navigate("/admin/DepartmentProfile");
-    } else if (role === "staff") {
-      navigate("/admin/StaffProfile");
-    } else {
-      navigate("/admin/Admin-Profile"); // fallback
-    }
+    navigate("/wayabroadadmin/admin/profile");
   };
 
   const handleLogout = () => {
@@ -89,7 +78,11 @@ const Header = memo(() => {
     });
   };
 
-  const handleLogoutConfirm = () => {
+  const handleLogoutConfirm = async () => {
+    if (role === "staff") {
+      // Marks the staff member Inactive. Logout continues even if this fails.
+      await logoutStaff(sessionStorage.getItem("email")).catch(() => {});
+    }
     logout(navigate); // Call shared logout logic
     showNotification("Logged out successfully", "success");
   };

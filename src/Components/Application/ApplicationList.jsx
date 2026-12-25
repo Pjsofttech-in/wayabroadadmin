@@ -12,7 +12,7 @@ import {
   MenuItem,
   Select
 } from "@mui/material";
-import { getPersonalAcademicInfo, updateAdmissionForm, getAllAdmissionForms, getApplicationStatusCounts } from './AbroadApplicationService';
+import { getPersonalAcademicInfo, updateAdmissionForm, getAllAdmissionForms, getAdmissionFormsByBranch, getApplicationStatusCounts } from './AbroadApplicationService';
 import ApplicationEditDialog from './ApplicationEditDialog';
 import ApplicationFilter from './ApplicationFilter';
 
@@ -53,8 +53,13 @@ const ApplicationList = () => {
     try {
       setLoading(true);
       
-      // Fetch all admission forms from the API
-      const data = await getAllAdmissionForms();
+      // Branch and Staff request only their own branch
+      const isAdmin = sessionStorage.getItem('role') === 'superAdmin';
+      const ownBranch = sessionStorage.getItem('branchCode');
+      if (!isAdmin) branchCode = ownBranch;
+      const data = !isAdmin && ownBranch
+        ? await getAdmissionFormsByBranch(ownBranch)
+        : await getAllAdmissionForms();
       
       // Filter by branch if specified
       let filteredData = data;
@@ -76,7 +81,12 @@ const ApplicationList = () => {
       setBranchLoading(true);
 
       // Fetch all applications to extract unique branches
-      const allApplications = await getAllAdmissionForms();
+      const ownCode = sessionStorage.getItem("role") === "superAdmin"
+        ? null
+        : sessionStorage.getItem("branchCode");
+      const allApplications = ownCode
+        ? await getAdmissionFormsByBranch(ownCode)
+        : await getAllAdmissionForms();
       
       // Extract unique branches from applications
       const branchSet = new Set();
@@ -126,7 +136,7 @@ const ApplicationList = () => {
       let counts;
       
       // For admin users
-      if (userRole === 'ADMIN' || userRole === 'admin') {
+      if (userRole === 'superAdmin') {
         // If admin has selected a specific branch, show only that branch's counts
         if (selectedBranch) {
           counts = await getApplicationStatusCounts(selectedBranch);

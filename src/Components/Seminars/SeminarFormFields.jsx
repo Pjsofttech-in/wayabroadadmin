@@ -4,7 +4,8 @@ import {
 } from "@mui/material";
 import { DeleteOutlineRounded, ImageOutlined, UploadFileRounded, OpenInNewRounded, PlaceOutlined } from "@mui/icons-material";
 import {
-  ADDRESS_MAX, GMAP_LINK_MAX, SEMINAR_TYPE_OPTIONS, TITLE_MAX, isWebLink,
+  ADDRESS_MAX, GMAP_LINK_MAX, LOCATION_MAX, SEMINAR_TYPE_OPTIONS, TITLE_MAX, isWebLink,
+  todayInput,
 } from "./seminarUtils";
 
 // Layout: each field gets a fixed width sized to its content (full width on mobile)
@@ -31,7 +32,7 @@ const fieldSx = {
  */
 export default function SeminarFormFields({
   form, setForm, errors = {}, showErrors = false, disabled = false,
-  image,
+  image, disallowPastDate = false,
 }) {
   const setField = (field, value) => setForm((previous) => ({ ...previous, [field]: value }));
   const fieldError = (field) => (showErrors ? errors[field] : undefined);
@@ -100,7 +101,7 @@ export default function SeminarFormFields({
               value={form.seminarDate} disabled={disabled}
               onChange={(event) => setField("seminarDate", event.target.value)}
               InputLabelProps={{ shrink: true }}
-              inputProps={{ min: "1900-01-01", max: "9999-12-31" }}
+              inputProps={{ min: disallowPastDate ? todayInput() : undefined, max: "9999-12-31" }}
               error={Boolean(fieldError("seminarDate"))}
               helperText={fieldError("seminarDate")}
             />
@@ -113,6 +114,17 @@ export default function SeminarFormFields({
               InputLabelProps={{ shrink: true }}
               error={Boolean(fieldError("seminarTime"))}
               helperText={fieldError("seminarTime")}
+            />
+          </Box>
+          <Box sx={fieldBox(220)}>
+            <TextField
+              fullWidth size="small" required label="Location" sx={fieldSx}
+              value={form.location} disabled={disabled}
+              onChange={(event) => setField("location", event.target.value)}
+              inputProps={{ maxLength: LOCATION_MAX }}
+              placeholder="e.g. Pune"
+              error={Boolean(fieldError("location"))}
+              helperText={fieldError("location")}
             />
           </Box>
           <Box sx={fieldBox(450)}>

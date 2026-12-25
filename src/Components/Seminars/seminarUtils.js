@@ -5,6 +5,7 @@
 export const TITLE_MAX = 100; // SeminarRequestDTO.seminarTitle @Size(max = 100)
 export const ADDRESS_MAX = 500; // SeminarRequestDTO.address @Size(max = 500)
 export const GMAP_LINK_MAX = 500; // Seminar.gmapLink column length
+export const LOCATION_MAX = 255; // Seminar.location default column length
 export const AMOUNT_MAX = 99999999.99; // Seminar.amount precision 10, scale 2
 export const IMAGE_MAX_BYTES = 5 * 1024 * 1024; // frontend guard only (server limit is not in the shared code)
 
@@ -28,23 +29,13 @@ export const asArray = (value) => {
   return [];
 };
 
-export const idString = (value) =>
-  value === null || value === undefined ? "" : String(value);
-
 export const errorMessage = (error, fallback) =>
   error?.response?.data?.message ||
   error?.response?.data?.error ||
   error?.message ||
   fallback;
 
-// Job Settings return the location name as `location` and the country name as `name`.
-export const getName = (item) =>
-  item?.name ?? item?.location ?? item?.locationName ?? item?.countryName ?? "";
-
 export const isActive = (item) => item?.active !== false;
-
-export const getCountryId = (location) =>
-  location?.countryId ?? location?.country?.id ?? location?.country?.countryId ?? "";
 
 const pad = (value) => String(value).padStart(2, "0");
 
@@ -109,6 +100,19 @@ export const formatAmount = (seminar) =>
     ? `₹${Number(seminar?.amount ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
     : "Free";
 
+// The backend's totalRegistrations counts only successful online payments, so free
+// seminars always show 0. Count the saved registrations instead.
+export const countRegistrations = (registrations) => {
+  const counts = new Map();
+  registrations.forEach((item) => {
+    if (item.seminarId != null) {
+      const key = String(item.seminarId);
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+  });
+  return counts;
+};
+
 // totalRevenue / totalRegistrations are computed by the backend on every GET seminar response
 // (revenue = sum of SUCCESS seminar orders, registrations = number of those paid orders).
 // They are absent on the create (POST) response, so a missing value is "unknown" (null), not 0.
@@ -165,16 +169,14 @@ export const EMPTY_SEMINAR_FORM = {
   amount: "",
   seminarDate: "",
   seminarTime: "",
-  countryId: "",
-  locationId: "",
   address: "",
+  location: "",
   gmapLink: "",
   information: "",
   active: true,
 };
 
-export const formFromSeminar = (seminar, locations = []) => {
-  const location = locations.find((item) => String(item.id) === String(seminar?.locationId));
+export const formFromSeminar = (seminar) => {
   const type = String(seminar?.seminarType || "FREE").toUpperCase() === "PAID" ? "PAID" : "FREE";
   return {
     seminarTitle: seminar?.seminarTitle ?? "",
@@ -182,9 +184,8 @@ export const formFromSeminar = (seminar, locations = []) => {
     amount: type === "PAID" && seminar?.amount != null ? String(seminar.amount) : "",
     seminarDate: normalizeDate(seminar?.seminarDate),
     seminarTime: normalizeTime(seminar?.seminarTime),
-    countryId: idString(seminar?.countryId ?? getCountryId(location)),
-    locationId: idString(seminar?.locationId),
     address: seminar?.address ?? "",
+    location: seminar?.location ?? "",
     gmapLink: seminar?.gmapLink ?? "",
     information: seminar?.information ?? "",
     active: seminar?.active !== false,
@@ -193,14 +194,19 @@ export const formFromSeminar = (seminar, locations = []) => {
 
 // The backend only runs its own checks for type/amount and would fail with a
 // NullPointerException on a missing title, so every required field is checked here.
-export const validateSeminarForm = (form) => {
+export const validateSeminarForm = (form, { disallowPastDate = false } = {}) => {
   const errors = {};
   const title = form.seminarTitle.trim();
   if (!title) errors.seminarTitle = "Seminar title is required.";
   else if (title.length > TITLE_MAX) errors.seminarTitle = `Title cannot exceed ${TITLE_MAX} characters.`;
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(form.seminarDate)) errors.seminarDate = "Seminar date is required.";
+  else if (disallowPastDate && form.seminarDate < todayInput()) {
+    errors.seminarDate = "Seminar date cannot be in the past.";
+  }
   if (!/^\d{2}:\d{2}$/.test(form.seminarTime)) errors.seminarTime = "Seminar time is required.";
+
+  if (!form.location.trim()) errors.location = "Location is required.";
 
   // SeminarRequestDTO.gmapLink is @NotBlank; the column holds 500 characters.
   const gmapLink = form.gmapLink.trim();
@@ -233,10 +239,9 @@ export const buildSeminarPayload = (form, keepImageUrl = "") => ({
   seminarDate: form.seminarDate,
   seminarTime: form.seminarTime,
   address: form.address.trim() || null,
+  location: form.location.trim() || null,
   information: form.information.trim() || null,
   gmapLink: form.gmapLink.trim() || null,
-  // Not editable any more. An existing value is sent back so an update does not lose it.
-  locationId: form.locationId ? Number(form.locationId) : null,
   imageS3Url: keepImageUrl || "",
   seminarType: form.seminarType, // must be upper case: the backend uses SeminarType.valueOf()
   amount: form.seminarType === "PAID" ? Number(form.amount) : 0,
@@ -249,14 +254,4 @@ export const validateImageFile = (file) => {
   if (!String(file.type || "").startsWith("image/")) return "Choose an image file (JPG, PNG or WebP).";
   if (file.size > IMAGE_MAX_BYTES) return "Image must be 5 MB or smaller.";
   return "";
-};
-
-// Older seminars may have a locationId. Country and location names come from Job Settings.
-export const resolveLocation = (locationId, locations = []) => {
-  const location = asArray(locations).find((item) => String(item.id) === String(locationId));
-  return {
-    locationName: location ? getName(location) : "",
-    countryId: location ? getCountryId(location) : "",
-    countryName: location?.countryName ?? "",
-  };
 };

@@ -32,18 +32,22 @@ export const getAllStaff = async (branchCode) => {
   }
 };
 
-export const updateStaff = async (id, staffData) => {
+export const updateStaff = async (id, staffData, branchEmail) => {
   try {
-    const response = await axiosInstance.put(`/updateStaff/${id}`, staffData);
+    const response = await axiosInstance.put(`/updateStaff/${id}`, staffData, {
+      params: { branchEmail }
+    });
     return response.data;
   } catch (error) {
     throw error.response?.data || error.message;
   }
 };
 
-export const deleteStaff = async (id) => {
+export const deleteStaff = async (id, branchEmail) => {
   try {
-    await axiosInstance.delete(`/deleteStaff/${id}`);
+    await axiosInstance.delete(`/deleteStaff/${id}`, {
+      params: { branchEmail }
+    });
   } catch (error) {
     throw error.response?.data || error.message;
   }

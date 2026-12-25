@@ -7,11 +7,14 @@ import { motion } from "framer-motion";
 import { loginBranch } from "./LoginService";
 import LoadingOverlay from "../Common/LoadingOverlay";
 
+import ForgotPasswordDialog from "./ForgotPasswordDialog";
+
 const BranchLogin = () => {
   const [branchCode, setBranchCode] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
   const navigate = useNavigate();
 
   const handleLogin = async () => {
@@ -112,7 +115,10 @@ const BranchLogin = () => {
         </motion.div>
         
         <div className="login-footer">
-          <a href="#forgot" className="forgot-link">Forgot Password?</a>
+          <span className="forgot-link" style={{ cursor: "pointer" }} onClick={() => setForgotOpen(true)}>
+            Forgot Password?
+          </span>
+          <ForgotPasswordDialog open={forgotOpen} onClose={() => setForgotOpen(false)} />
         </div>
       </div>
     </>

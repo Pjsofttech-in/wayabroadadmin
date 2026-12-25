@@ -5,13 +5,12 @@ import {
   CheckCircleOutlineRounded, EventAvailableRounded, EventNoteRounded, GroupsRounded,
   CurrencyRupeeRounded, MoneyOffRounded, PaymentsRounded,
 } from "@mui/icons-material";
-import { getJobSettings } from "../Jobs/JobService";
 import { getSeminarRegistrations, getSeminars } from "./SeminarService";
 import { OverviewCard } from "./SeminarUi";
 import { overviewGridWideSx } from "./seminarStyles";
 import {
   asArray, compareSeminars, errorMessage, formatAmount, formatCount, formatDate, formatRevenue, formatTime,
-  getTotalRegistrations, getTotalRevenue, isPaid, isUpcoming, resolveLocation, sumKnown,
+  getTotalRegistrations, getTotalRevenue, isPaid, isUpcoming, sumKnown,
 } from "./seminarUtils";
 
 const SEMINARS_BASE = "/wayabroadadmin/admin/seminars";
@@ -38,7 +37,6 @@ export default function SeminarDashboard() {
   const navigate = useNavigate();
   const [seminars, setSeminars] = useState([]);
   const [registrations, setRegistrations] = useState(null); // null = not available
-  const [locations, setLocations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [warning, setWarning] = useState("");
@@ -47,10 +45,9 @@ export default function SeminarDashboard() {
     setLoading(true);
     setError("");
     setWarning("");
-    const [seminarResult, registrationResult, locationResult] = await Promise.allSettled([
+    const [seminarResult, registrationResult] = await Promise.allSettled([
       getSeminars(),
       getSeminarRegistrations(),
-      getJobSettings("location"),
     ]);
     if (seminarResult.status === "fulfilled") {
       setSeminars(asArray(seminarResult.value));
@@ -66,17 +63,14 @@ export default function SeminarDashboard() {
       setRegistrations(null);
       setWarning(errorMessage(registrationResult.reason, "Registration figures could not be loaded."));
     }
-    setLocations(locationResult.status === "fulfilled" ? asArray(locationResult.value) : []);
     setLoading(false);
   }, []);
 
   useEffect(() => { load(); }, [load]);
 
   const rows = useMemo(
-    () => seminars
-      .map((item) => ({ ...item, ...resolveLocation(item.locationId, locations) }))
-      .sort(compareSeminars),
-    [seminars, locations]
+    () => seminars.slice().sort(compareSeminars),
+    [seminars]
   );
 
   const registrationCounts = useMemo(() => {
@@ -147,8 +141,18 @@ export default function SeminarDashboard() {
 
   return (
     <Box sx={{ width: "100%", minWidth: 0, pb: 1 }}>
-      {error && <Alert severity="error" sx={{ mb: 1, py: 0 }} onClose={() => setError("")}>{error}</Alert>}
-      {warning && <Alert severity="warning" sx={{ mb: 1, py: 0 }} onClose={() => setWarning("")}>{warning}</Alert>}
+      {error && (
+        <Alert severity="error" sx={{ mb: 1, py: 0 }} onClose={() => setError("")}
+          action={<Button color="inherit" size="small" onClick={load}>Retry</Button>}>
+          {error}
+        </Alert>
+      )}
+      {warning && (
+        <Alert severity="warning" sx={{ mb: 1, py: 0 }} onClose={() => setWarning("")}
+          action={<Button color="inherit" size="small" onClick={load}>Retry</Button>}>
+          {warning}
+        </Alert>
+      )}
 
       <Box sx={overviewGridWideSx}>
         {cards.map((card) => <OverviewCard key={card.title} loading={loading} {...card} />)}

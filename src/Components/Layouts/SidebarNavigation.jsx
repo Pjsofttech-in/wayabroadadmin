@@ -28,7 +28,7 @@ export const NAVIGATION = [
       segment: "/wayabroadadmin/admin/dashboard",
       icon: <DashboardIcon />,
       description: "View main dashboard",
-      roles: ["superAdmin", "branch"],
+    roles: ["superAdmin", "branch", "staff"],
     },
     {
       title: "Inquiry Management",
@@ -109,7 +109,7 @@ export const NAVIGATION = [
     },
      {
       title: "Course Finder",
-      segment: "/wayabroadadmin/admin/CourceFinder ",
+      segment: "/wayabroadadmin/admin/CourceFinder",
       icon: <SchoolIcon />,
       description: "Course Finder",
       roles: ["superAdmin","branch","staff"],
@@ -149,12 +149,12 @@ export const NAVIGATION = [
       segment: "/wayabroadadmin/admin/seminars/dashboard",
       icon: <EventIcon />,
       description: "Manage seminars and registrations",
-      roles: ["superAdmin"],
+      roles: ["superAdmin", "branch", "staff"],
       children: [
         { title: "Dashboard", segment: "/wayabroadadmin/admin/seminars/dashboard", roles: ["superAdmin"] },
         { title: "Create Seminar", segment: "/wayabroadadmin/admin/seminars/create", roles: ["superAdmin"] },
-        { title: "Seminar List", segment: "/wayabroadadmin/admin/seminars/list", roles: ["superAdmin"] },
-        { title: "Registrations", segment: "/wayabroadadmin/admin/seminars/registrations", roles: ["superAdmin"] },
+        { title: "Seminar List", segment: "/wayabroadadmin/admin/seminars/list", roles: ["superAdmin", "branch", "staff"] },
+        { title: "Registrations", segment: "/wayabroadadmin/admin/seminars/registrations", roles: ["superAdmin", "branch", "staff"] },
       ],
     },
     {

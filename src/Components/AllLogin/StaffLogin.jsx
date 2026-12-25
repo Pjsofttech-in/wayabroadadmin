@@ -7,11 +7,14 @@ import { motion } from "framer-motion";
 import { loginStaff } from "./LoginService";
 import LoadingOverlay from "../Common/LoadingOverlay";
 
+import ForgotPasswordDialog from "./ForgotPasswordDialog";
+
 const StaffLogin = () => {
   const [branchCode, setBranchCode] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
   const navigate = useNavigate();
 
   const handleLogin = async () => {
@@ -30,7 +33,7 @@ const StaffLogin = () => {
       // Store data in sessionStorage
       sessionStorage.setItem("authToken", token);
       sessionStorage.setItem("email", data.staffEmail);
-      sessionStorage.setItem("enabledSystems", JSON.stringify(data.systems));
+      sessionStorage.setItem("staffId", data.id);
       sessionStorage.setItem("role", "staff");
       sessionStorage.setItem("staffName", data.staffName);
       sessionStorage.setItem("branchCode", data.branchCode);
@@ -118,7 +121,10 @@ const StaffLogin = () => {
         </motion.div>
 
         <div className="login-footer">
-          <a href="#forgot" className="forgot-link">Forgot Password?</a>
+          <span className="forgot-link" style={{ cursor: "pointer" }} onClick={() => setForgotOpen(true)}>
+            Forgot Password?
+          </span>
+          <ForgotPasswordDialog open={forgotOpen} onClose={() => setForgotOpen(false)} />
         </div>
       </div>
     </>

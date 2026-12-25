@@ -1,21 +1,23 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent,
-  DialogTitle, LinearProgress, Link, Stack, Typography, useMediaQuery,
+  DialogTitle, Link, Stack, Typography, useMediaQuery,
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { message } from "antd";
-import { getSeminarById, updateSeminar } from "./SeminarService";
+import { updateSeminar } from "./SeminarService";
 import SeminarFormFields from "./SeminarFormFields";
 import useSeminarImage from "./useSeminarImage";
 import { Field } from "./SeminarUi";
 import { detailGridSx, fullRow } from "./seminarStyles";
 import {
   buildSeminarPayload, errorMessage, formFromSeminar, formatAmount, formatCount, formatDate, formatRevenue,
-  getTotalRegistrations, getTotalRevenue,
-  formatTime, isPaid, isWebLink, resolveLocation, validateSeminarForm,
+  getTotalRevenue,
+  formatTime, isPaid, isWebLink, validateSeminarForm,
 } from "./seminarUtils";
 
+const SEMINARS_BASE = "/wayabroadadmin/admin/seminars";
 const show = (value) =>
   value === null || value === undefined || value === "" ? "-" : value;
 
@@ -25,52 +27,35 @@ const show = (value) =>
  * update it in place (same fields, validation and payload as the Create Seminar page).
  */
 export default function SeminarDetailDialog({
-  open, seminar, canEdit = false, settings, onClose, onUpdated,
+  open, seminar, canEdit = false, onClose, onUpdated,
 }) {
   const theme = useTheme();
+  const navigate = useNavigate();
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
 
-  const [details, setDetails] = useState(null);
-  const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState("view");
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [showErrors, setShowErrors] = useState(false);
   const image = useSeminarImage();
+  const savingRef = useRef(false);
 
   const seminarId = seminar?.id;
 
-  // Open: show the row immediately, then load the full record.
+  // The list response contains the complete seminar response, so viewing a row
+  // does not need a second GET for that same seminar.
   useEffect(() => {
-    if (!open || seminarId == null) return undefined;
-    let mounted = true;
+    if (!open || seminarId == null) return;
     setMode("view");
     setError("");
     setForm(null);
     setShowErrors(false);
-    setDetails(seminar);
-    setLoading(true);
-
-    getSeminarById(seminarId)
-      .then((record) => {
-        if (mounted && record && typeof record === "object") {
-          setDetails((previous) => ({ ...previous, ...record }));
-        }
-      })
-      .catch((loadError) => {
-        console.error("Failed to load seminar details:", loadError);
-        if (mounted) setError(errorMessage(loadError, "Could not load the latest seminar details."));
-      })
-      .finally(() => { if (mounted) setLoading(false); });
-
-    return () => { mounted = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, seminarId]);
 
   const startEdit = () => {
     setError("");
-    const record = details || seminar;
+    const record = seminar;
     setForm(formFromSeminar(record));
     image.reset(record?.imageS3Url || "");
     setShowErrors(false);
@@ -91,6 +76,7 @@ export default function SeminarDetailDialog({
   // Not a <form onSubmit>: dialogs inside the fields also submit forms and React
   // would forward those events to this one.
   const handleSave = async () => {
+    if (savingRef.current) return;
     setError("");
     setShowErrors(true);
     const errors = validateSeminarForm(form);
@@ -98,6 +84,7 @@ export default function SeminarDetailDialog({
       setError("Please fix the highlighted fields.");
       return;
     }
+    savingRef.current = true;
     setSaving(true);
     try {
       await updateSeminar(seminarId, buildSeminarPayload(form, image.keepUrl), image.file);
@@ -110,14 +97,12 @@ export default function SeminarDetailDialog({
       setError(text);
       message.error(text);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
-  const data = details || seminar || {};
-  const place = resolveLocation(data.locationId, settings?.location);
-  const countryName = data.countryName || place.countryName;
-  const locationName = data.locationName || place.locationName;
+  const data = seminar || {};
   const isEditing = mode === "edit";
   const errors = form ? validateSeminarForm(form) : {};
 
@@ -135,11 +120,9 @@ export default function SeminarDetailDialog({
         <Field label="Date">{formatDate(data.seminarDate)}</Field>
         <Field label="Time">{formatTime(data.seminarTime)}</Field>
         <Field label="Fee">{formatAmount(data)}</Field>
-        <Field label="Paid Registrations">{formatCount(getTotalRegistrations(data))}</Field>
-        <Field label="Total Revenue">{formatRevenue(getTotalRevenue(data))}</Field>
-        {/* Only older seminars have a saved country / location. */}
-        {countryName && <Field label="Country">{countryName}</Field>}
-        {locationName && <Field label="Location">{locationName}</Field>}
+        <Field label="Total Registrations">{formatCount(seminar?.registrationCount)}</Field>
+        {canEdit && <Field label="Total Revenue">{formatRevenue(getTotalRevenue(data))}</Field>}
+        <Field label="Location">{show(data.location)}</Field>
         <Field label="Google Maps Link" sx={fullRow}>
           {isWebLink(data.gmapLink) ? (
             <Link href={data.gmapLink.trim()} target="_blank" rel="noopener noreferrer" sx={{ wordBreak: "break-all" }}>
@@ -176,7 +159,6 @@ export default function SeminarDetailDialog({
           )}
         </Stack>
       </DialogTitle>
-      {loading && <LinearProgress sx={{ height: 2 }} />}
       <DialogContent dividers sx={{ py: 1.5 }}>
         {error && (
           <Alert severity="error" sx={{ mb: 1.5, py: 0 }} onClose={() => setError("")}>
@@ -211,11 +193,20 @@ export default function SeminarDetailDialog({
         ) : (
           <>
             <Button onClick={handleClose} sx={{ textTransform: "none" }}>Close</Button>
+            <Button
+              onClick={() => {
+                handleClose();
+                navigate(`${SEMINARS_BASE}/registrations?seminarId=${encodeURIComponent(seminarId)}`);
+              }}
+              sx={{ textTransform: "none" }}
+            >
+              View registrations
+            </Button>
             {canEdit && (
               <Button
                 variant="contained"
                 onClick={startEdit}
-                disabled={loading}
+                disabled={saving}
                 sx={{ textTransform: "none", boxShadow: "none" }}
               >
                 Edit

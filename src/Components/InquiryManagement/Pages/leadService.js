@@ -44,92 +44,10 @@ export const deleteLead = async (id, role, email) => {
 
 // Add Lead Visit (Follow Up)
 export const addLeadVisit = async (enquiry_id, remark, status, visitCount, role, email) => {
-  try {
-    // Validate required parameters
-    if (!enquiry_id) throw new Error("Enquiry ID is required");
-    if (!remark) throw new Error("Remark is required");
-    if (!status) throw new Error("Status is required");
-    if (!visitCount) throw new Error("Visit Count is required");
-    if (!role) throw new Error("Role is required");
-    if (!email) throw new Error("Email is required");
-    
-    console.log("Adding lead visit with params:", {
-      enquiry_id,
-      remark,
-      status,
-      visitCount,
-      role,
-      email
-    });
-
-    // Make the request with parameters in the request body as expected by the Java backend
-    const response = await axiosInstance.post(`/addVisit/${enquiry_id}`, null, {
-      params: {
-        role,
-        email,
-        remark,
-        visitCount,
-        status
-      }
-    });
-    
-    console.log("Response received:", response);
-    return response.data;
-  } catch (error) {
-    console.error("Failed to add lead visit:", error);
-
-    // Log detailed error information
-    if (error.response) {
-      console.error("Error response:", {
-        data: error.response.data,
-        status: error.response.status,
-        headers: error.response.headers
-      });
-    } else if (error.request) {
-      console.error("No response received:", error.request);
-    } else {
-      console.error("Error setting up request:", error.message);
-    }
-
-    // Try an alternative approach with form data
-    try {
-      console.log("Trying alternative approach with form data...");
-      
-      const formData = new FormData();
-      formData.append('role', role);
-      formData.append('email', email);
-      formData.append('remark', remark);
-      formData.append('status', status);
-      formData.append('visitCount', visitCount);
-      formData.append('lead_id', enquiry_id);
-      
-      const formResponse = await axiosInstance.post(`/addLeadVisit/${enquiry_id}`, formData);
-      console.log("Form data approach succeeded:", formResponse);
-      return formResponse.data;
-    } catch (formError) {
-      console.error("Form data approach also failed:", formError);
-      
-      // Try one more approach with JSON body
-      try {
-        console.log("Trying JSON body approach...");
-        
-        const jsonResponse = await axiosInstance.post(`/addLeadVisit/${enquiry_id}`, {
-          role,
-          email,
-          remark,
-          status,
-          visitCount,
-          lead_id: enquiry_id
-        });
-        
-        console.log("JSON body approach succeeded:", jsonResponse);
-        return jsonResponse.data;
-      } catch (jsonError) {
-        console.error("All approaches failed");
-        throw error; // Throw the original error
-      }
-    }
-  }
+  const response = await axiosInstance.post(`/addLeadVisit/${enquiry_id}`, null, {
+    params: { role, email, remark, status, visitCount },
+  });
+  return response.data;
 };
 
 // Get All Visits

@@ -7,7 +7,7 @@ import MonthIcon from '@mui/icons-material/CalendarMonth';
 import YearIcon from '@mui/icons-material/CalendarViewMonth';
 import BarChartIcon from '@mui/icons-material/BarChart';
 import { ResponsivePie } from '@nivo/pie';
-import { fetchBranches } from '../MainDash/dashboardService';
+import { getAllBranches } from '../Branch/CreateBranch.js';
 import {
   getAllAdmissionForms,
   getAdmissionFormsByBranch,
@@ -410,7 +410,7 @@ export default function ApplicationDashboard() {
   const userBranch = sessionStorage.getItem('branchCode') || '';
   const userEmail = sessionStorage.getItem('email') || '';
   
-  const isAdmin = userRole === 'ADMIN' || userRole === 'admin';
+  const isAdmin = userRole === 'superAdmin';
   const [branches, setBranches] = useState([]);
   const [selectedBranch, setSelectedBranch] = useState(isAdmin ? '' : userBranch);
   const [statusDistribution, setStatusDistribution] = useState([]);
@@ -555,7 +555,7 @@ export default function ApplicationDashboard() {
   useEffect(() => {
     const loadBranches = async () => {
       try {
-        const branchesData = await fetchBranches();
+        const branchesData = isAdmin ? await getAllBranches() : [];
         setBranches(branchesData);
         
         // If user is a branch user, preselect their branch
@@ -751,8 +751,8 @@ export default function ApplicationDashboard() {
             >
               <MenuItem value="">All Branches</MenuItem>
               {branches.map((branch) => (
-                <MenuItem key={branch.id} value={branch.code}>
-                  {branch.name}
+                <MenuItem key={branch.bid} value={branch.branchCode}>
+                  {branch.branchName}
                 </MenuItem>
               ))}
             </Select>

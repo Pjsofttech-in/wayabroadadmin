@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Alert, Box, Button, MenuItem, Stack, TextField } from "@mui/material";
 import { Input, Popconfirm, Table, Tag, message } from "antd";
 import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
+import FileDownloadOutlined from "@mui/icons-material/FileDownloadOutlined";
 import {
   EventNoteRounded, FilterAltOffRounded, FilterAltRounded, FilterListRounded,
   GroupsRounded, TodayRounded, DateRangeRounded,
@@ -25,16 +27,46 @@ const daysAgoInput = (days) => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 };
 
+const downloadCsv = (rows, filename) => {
+  const cell = (value) => {
+    const text = String(value ?? "");
+    let firstMeaningfulCharacter = 0;
+    while (
+      firstMeaningfulCharacter < text.length &&
+      (/\s/.test(text[firstMeaningfulCharacter]) || text.charCodeAt(firstMeaningfulCharacter) === 0xFEFF)
+    ) {
+      firstMeaningfulCharacter += 1;
+    }
+    const safeText = "=+-@".includes(text[firstMeaningfulCharacter]) ? `'${text}` : text;
+    return `"${safeText.replace(/"/g, '""')}"`;
+  };
+  const csv = `\uFEFF${rows.map((row) => row.map(cell).join(",")).join("\r\n")}`;
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+};
+
 // Seminar Registrations = form submissions of type SEMINAR.
 export default function SeminarRegistrations() {
   const canEdit = (sessionStorage.getItem("role") || "") === "superAdmin";
 
+  const canAdd = ["superAdmin", "branch", "staff"].includes(sessionStorage.getItem("role"));
+
+  const [searchParams, setSearchParams] = useSearchParams();
   const [registrations, setRegistrations] = useState([]);
   const [seminars, setSeminars] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [warning, setWarning] = useState("");
-  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [filters, setFilters] = useState(() => ({
+    ...EMPTY_FILTERS,
+    seminarId: searchParams.get("seminarId") || "",
+  }));
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -42,30 +74,34 @@ export default function SeminarRegistrations() {
   const [detailOpen, setDetailOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
 
-  const load = useCallback(async () => {
+  const loadRegistrations = useCallback(async () => {
     setLoading(true);
     setError("");
-    setWarning("");
-    const [registrationResult, seminarResult] = await Promise.allSettled([
-      getSeminarRegistrations(),
-      getSeminars(),
-    ]);
-    if (registrationResult.status === "fulfilled") {
-      setRegistrations(asArray(registrationResult.value));
-    } else {
-      console.error("Failed to load seminar registrations:", registrationResult.reason);
+    try {
+      setRegistrations(asArray(await getSeminarRegistrations()));
+    } catch (loadError) {
+      console.error("Failed to load seminar registrations:", loadError);
       setRegistrations([]);
-      setError(errorMessage(registrationResult.reason, "Failed to load seminar registrations."));
-    }
-    if (seminarResult.status === "fulfilled") {
-      setSeminars(asArray(seminarResult.value).sort(compareSeminars));
-    } else {
-      console.error("Failed to load seminars:", seminarResult.reason);
-      setSeminars([]);
-      setWarning("The seminar list could not be loaded, so the Seminar filter and Add registration are unavailable.");
+      setError(errorMessage(loadError, "Failed to load seminar registrations."));
     }
     setLoading(false);
   }, []);
+
+  const loadSeminars = useCallback(async () => {
+    setWarning("");
+    try {
+      setSeminars(asArray(await getSeminars()).sort(compareSeminars));
+    } catch (loadError) {
+      console.error("Failed to load seminars:", loadError);
+      setSeminars([]);
+      setWarning(errorMessage(loadError, "The seminar list could not be loaded."));
+    }
+  }, []);
+
+  const load = useCallback(
+    () => Promise.all([loadRegistrations(), loadSeminars()]),
+    [loadRegistrations, loadSeminars]
+  );
 
   useEffect(() => { load(); }, [load]);
 
@@ -111,10 +147,17 @@ export default function SeminarRegistrations() {
   const changeFilter = (name, value) => {
     setPage(1);
     setFilters((previous) => ({ ...previous, [name]: value }));
+    if (name === "seminarId") {
+      const next = new URLSearchParams(searchParams);
+      if (value) next.set("seminarId", value);
+      else next.delete("seminarId");
+      setSearchParams(next, { replace: true });
+    }
   };
   const clearFilters = () => {
     setFilters({ ...EMPTY_FILTERS });
     setPage(1);
+    setSearchParams({}, { replace: true });
   };
   const activeFilterCount = Object.values({ ...filters, keyword: filters.keyword.trim() })
     .filter((value) => value !== "").length;
@@ -123,7 +166,7 @@ export default function SeminarRegistrations() {
     try {
       await deleteSeminarRegistration(id);
       message.success("Registration deleted successfully.");
-      await load();
+      await loadRegistrations();
     } catch (requestError) {
       console.error("Failed to delete registration:", requestError);
       message.error(errorMessage(requestError, "Failed to delete registration."));
@@ -176,10 +219,29 @@ export default function SeminarRegistrations() {
     { title: "Matching Filters", value: filteredRows.length, icon: <FilterAltRounded />, color: "#D49A16" },
   ];
 
+  const exportFilteredRows = () => {
+    const headers = ["Name", "Phone", "Email", "Seminar", "Registered on", "Status", "Remark"];
+    const data = filteredRows.map((item) => [
+      item.name, item.phoneNumber, item.email, item.seminarTitle,
+      item.enquiryDate ? formatDate(item.enquiryDate) : "", item.status, item.remark,
+    ]);
+    downloadCsv([headers, ...data], "seminar-registrations.csv");
+  };
+
   return (
     <Box sx={{ width: "100%", minWidth: 0, pb: 1 }}>
-      {error && <Alert severity="error" sx={{ mb: 1, py: 0 }} onClose={() => setError("")}>{error}</Alert>}
-      {warning && <Alert severity="warning" sx={{ mb: 1, py: 0 }} onClose={() => setWarning("")}>{warning}</Alert>}
+      {error && (
+        <Alert severity="error" sx={{ mb: 1, py: 0 }} onClose={() => setError("")}
+          action={<Button color="inherit" size="small" onClick={loadRegistrations}>Retry</Button>}>
+          {error}
+        </Alert>
+      )}
+      {warning && (
+        <Alert severity="warning" sx={{ mb: 1, py: 0 }} onClose={() => setWarning("")}
+          action={<Button color="inherit" size="small" onClick={loadSeminars}>Retry</Button>}>
+          {warning}
+        </Alert>
+      )}
 
       <Box sx={{ ...overviewGridSx, gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(3, minmax(0, 1fr))", lg: "repeat(5, minmax(0, 1fr))" } }}>
         {overviewCards.map((card) => <OverviewCard key={card.title} loading={loading} {...card} />)}
@@ -209,13 +271,23 @@ export default function SeminarRegistrations() {
         >
           {activeFilterCount > 0 ? `Clear (${activeFilterCount})` : "Clear"}
         </Button>
-        {canEdit && (
+        {canAdd && (
           <Button
             size="small" variant="contained" startIcon={<PlusOutlined />}
             onClick={() => setAddOpen(true)}
+            disabled={loading || Boolean(error)}
             sx={{ textTransform: "none", whiteSpace: "nowrap", boxShadow: "none" }}
           >
             Add Registration
+          </Button>
+        )}
+        {canEdit && (
+          <Button
+            size="small" variant="outlined" startIcon={<FileDownloadOutlined />}
+            onClick={exportFilteredRows} disabled={loading || filteredRows.length === 0}
+            sx={{ textTransform: "none", whiteSpace: "nowrap" }}
+          >
+            Export CSV
           </Button>
         )}
       </Stack>
@@ -274,7 +346,10 @@ export default function SeminarRegistrations() {
             showTotal: (count, range) => `${range[0]}-${range[1]} of ${count}`,
             onChange: (current, size) => { setPage(current); setPageSize(size); },
           }}
-          locale={{ emptyText: activeFilterCount > 0 ? "No registrations match these filters." : "No seminar registrations yet." }}
+          locale={{
+            emptyText: error ? "Registrations could not be loaded." : activeFilterCount > 0
+              ? "No registrations match these filters." : "No seminar registrations yet.",
+          }}
         />
       </Box>
 
@@ -284,13 +359,14 @@ export default function SeminarRegistrations() {
         canEdit={canEdit}
         statusOptions={statusOptions}
         onClose={() => setDetailOpen(false)}
-        onUpdated={load}
+        onUpdated={loadRegistrations}
       />
       <RegistrationAddDialog
         open={addOpen}
         seminars={seminars}
+        registrations={registrations}
         onClose={() => setAddOpen(false)}
-        onCreated={load}
+        onCreated={loadRegistrations}
       />
     </Box>
   );

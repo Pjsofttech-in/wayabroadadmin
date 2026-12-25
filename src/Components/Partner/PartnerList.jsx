@@ -149,15 +149,6 @@ const PartnerList = () => {
   }, []);
 
   useEffect(() => {
-    const role = sessionStorage.getItem('role');
-    const email = sessionStorage.getItem('email');
-    if (!role || !email) {
-      const storedRole = localStorage.getItem('role') || 'admin';
-      const storedEmail = localStorage.getItem('email') || 'admin@example.com';
-      sessionStorage.setItem('role', storedRole);
-      sessionStorage.setItem('email', storedEmail);
-    }
-    
     const fetchData = async () => {
       setLoading(true);
       await Promise.all([

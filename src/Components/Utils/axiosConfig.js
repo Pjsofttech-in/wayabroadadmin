@@ -1,4 +1,5 @@
 import axios from "axios";
+import { guardRequest, endSession } from "../Common/sessionGuard";
 
 const BASE_URL =
   import.meta.env.VITE_ADMIN_API_BASE_URL || "http://localhost:8080";
@@ -19,7 +20,17 @@ axiosInstance.interceptors.request.use((config) => {
     delete config.headers.authorization;
   }
 
-  return config;
+  return guardRequest(config);
 });
+
+axiosInstance.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401 && sessionStorage.getItem("authToken")) {
+      endSession();
+    }
+    return Promise.reject(error);
+  }
+);
 
 export default axiosInstance;

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert, Autocomplete, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent,
   DialogTitle, MenuItem, Stack, TextField, Typography, useMediaQuery,
@@ -11,7 +11,7 @@ import { Field } from "./SeminarUi";
 import { detailGridSx, fullRow } from "./seminarStyles";
 import {
   REG_EMAIL_MAX, REG_NAME_MAX, REG_PHONE_MAX, REG_REMARK_MAX, REG_STATUS_MAX,
-  errorMessage, formatAmount, formatDate, isPaid,
+  errorMessage, formatAmount, formatDate, isPaid, isUpcoming,
 } from "./seminarUtils";
 
 const show = (value) =>
@@ -33,6 +33,7 @@ export function RegistrationDetailDialog({
   const [remark, setRemark] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const savingRef = useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -47,6 +48,7 @@ export function RegistrationDetailDialog({
   };
 
   const handleSave = async () => {
+    if (savingRef.current) return;
     setError("");
     if (status.trim().length > REG_STATUS_MAX) {
       setError(`Status can be at most ${REG_STATUS_MAX} characters.`);
@@ -56,6 +58,7 @@ export function RegistrationDetailDialog({
       setError(`Remark can be at most ${REG_REMARK_MAX} characters.`);
       return;
     }
+    savingRef.current = true;
     setSaving(true);
     try {
       await updateSeminarRegistration(registration.id, { status: status.trim(), remark: remark.trim() });
@@ -68,6 +71,7 @@ export function RegistrationDetailDialog({
       setError(text);
       message.error(text);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -152,19 +156,21 @@ export function RegistrationDetailDialog({
 
 const EMPTY_REGISTRATION = { seminarId: "", name: "", phoneNumber: "", email: "", remark: "" };
 
-// The registration (form submission) has no payment field, so the verified payment reference is kept
-// in its Remark. The payment reference is never cut; only the typed remark is shortened to fit.
+const paymentReference = (amount, payment) =>
+  `Paid ${amount} | order ${payment.orderId} | payment ${payment.paymentId}`;
+
 const withPaymentRemark = (remark, amount, payment) => {
-  const reference = `Paid Rs ${amount} online | ${payment.orderId} | ${payment.paymentId}`;
-  const rest = remark ? ` | ${remark}` : "";
-  return `${reference}${rest}`.slice(0, Math.max(REG_REMARK_MAX, reference.length));
+  const reference = paymentReference(amount, payment);
+  return remark ? `${reference} | ${remark}` : reference;
 };
 
 /**
  * Adds a registration on behalf of a visitor (POST /form-submission, formType SEMINAR).
  * The backend only accepts active seminars.
  */
-export function RegistrationAddDialog({ open, seminars = [], onClose, onCreated }) {
+export function RegistrationAddDialog({
+  open, seminars = [], registrations = [], onClose, onCreated,
+}) {
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
   const [form, setForm] = useState(EMPTY_REGISTRATION);
@@ -175,6 +181,8 @@ export function RegistrationAddDialog({ open, seminars = [], onClose, onCreated 
   const [paymentState, setPaymentState] = useState("idle");
   const [payment, setPayment] = useState(null);
   const [paymentNotice, setPaymentNotice] = useState(null); // { severity, text }
+  const [duplicateWarning, setDuplicateWarning] = useState(false);
+  const savingRef = useRef(false);
 
   const activeSeminars = useMemo(() => seminars.filter((item) => item.active !== false), [seminars]);
   const selectedSeminar = useMemo(
@@ -182,6 +190,9 @@ export function RegistrationAddDialog({ open, seminars = [], onClose, onCreated 
     [activeSeminars, form.seminarId]
   );
   const needsPayment = Boolean(selectedSeminar && isPaid(selectedSeminar));
+  const paymentRemarkLimit = payment
+    ? Math.max(0, REG_REMARK_MAX - paymentReference(selectedSeminar?.amount, payment).length - 3)
+    : REG_REMARK_MAX;
 
   useEffect(() => {
     if (!open) return;
@@ -191,9 +202,13 @@ export function RegistrationAddDialog({ open, seminars = [], onClose, onCreated 
     setPaymentState("idle");
     setPayment(null);
     setPaymentNotice(null);
+    setDuplicateWarning(false);
   }, [open]);
 
-  const setField = (field, value) => setForm((previous) => ({ ...previous, [field]: value }));
+  const setField = (field, value) => {
+    setDuplicateWarning(false);
+    setForm((previous) => ({ ...previous, [field]: value }));
+  };
 
   const validate = () => {
     const next = {};
@@ -203,8 +218,28 @@ export function RegistrationAddDialog({ open, seminars = [], onClose, onCreated 
     if (!phone) next.phoneNumber = "Phone number is required.";
     else if (!/^\+?[\d\s-]{7,15}$/.test(phone)) next.phoneNumber = "Enter a valid phone number (7–15 digits).";
     const email = form.email.trim();
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) next.email = "Enter a valid email address.";
+    if (form.name.trim().length > REG_NAME_MAX) next.name = `Name can be at most ${REG_NAME_MAX} characters.`;
+    if (phone.length > REG_PHONE_MAX) next.phoneNumber = `Phone number can be at most ${REG_PHONE_MAX} characters.`;
+    if (email.length > REG_EMAIL_MAX) next.email = `Email can be at most ${REG_EMAIL_MAX} characters.`;
+    else if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) next.email = "Enter a valid email address.";
+    if (payment) {
+      const generatedLength = paymentReference(selectedSeminar.amount, payment).length;
+      const fullRemarkLength = generatedLength + (form.remark.trim() ? 3 + form.remark.trim().length : 0);
+      if (fullRemarkLength > REG_REMARK_MAX) {
+        next.remark = `Payment reference and remark must fit within ${REG_REMARK_MAX} characters.`;
+      }
+    } else if (form.remark.trim().length > REG_REMARK_MAX) {
+      next.remark = `Remark can be at most ${REG_REMARK_MAX} characters.`;
+    }
     return next;
+  };
+
+  const hasDuplicate = () => {
+    const digits = form.phoneNumber.replace(/\D/g, "");
+    return digits && registrations.some((registration) =>
+      String(registration.seminarId) === String(form.seminarId) &&
+      String(registration.phoneNumber || "").replace(/\D/g, "") === digits
+    );
   };
 
   const submitRegistration = async (paidInfo) => {
@@ -220,12 +255,18 @@ export function RegistrationAddDialog({ open, seminars = [], onClose, onCreated 
   };
 
   // Paid seminar: create order -> Razorpay checkout -> backend verification -> then save the registration.
-  const handleCollectPayment = async () => {
+  const handleCollectPayment = async (confirmDuplicate = false) => {
+    if (savingRef.current) return;
     setError("");
     setPaymentNotice(null);
     const next = validate();
     setErrors(next);
     if (Object.keys(next).length > 0) return;
+    if (!confirmDuplicate && hasDuplicate()) {
+      setDuplicateWarning(true);
+      return;
+    }
+    savingRef.current = true;
     setSaving(true);
     setPaymentState("processing");
     let paid = null;
@@ -250,6 +291,7 @@ export function RegistrationAddDialog({ open, seminars = [], onClose, onCreated 
         setPaymentNotice({ severity: "error", text: `${text}${ref}` });
         message.error(text);
       }
+      savingRef.current = false;
       setSaving(false);
       return;
     }
@@ -264,15 +306,22 @@ export function RegistrationAddDialog({ open, seminars = [], onClose, onCreated 
       setError(`Payment was received (order ${paid.orderId}, payment ${paid.paymentId}) but the registration could not be saved: ${text} Click "Add registration" to save it without charging again.`);
       message.error(text);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
-  const handleSave = async () => {
+  const handleSave = async (confirmDuplicate = false) => {
+    if (savingRef.current) return;
     setError("");
     const next = validate();
     setErrors(next);
     if (Object.keys(next).length > 0) return;
+    if (!payment && !confirmDuplicate && hasDuplicate()) {
+      setDuplicateWarning(true);
+      return;
+    }
+    savingRef.current = true;
     setSaving(true);
     try {
       await submitRegistration(payment);
@@ -285,16 +334,32 @@ export function RegistrationAddDialog({ open, seminars = [], onClose, onCreated 
       setError(text);
       message.error(text);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
   return (
-    <Dialog open={open} onClose={() => !saving && onClose?.()} fullWidth maxWidth="sm" fullScreen={fullScreen} scroll="paper">
+    <Dialog open={open} onClose={() => !saving && !payment && onClose?.()} fullWidth maxWidth="sm" fullScreen={fullScreen} scroll="paper">
       <DialogTitle sx={{ py: 1.25, fontSize: 17, fontWeight: 700 }}>Add registration</DialogTitle>
       <DialogContent dividers sx={{ py: 1.5 }}>
         {error && (
           <Alert severity="error" sx={{ mb: 1.5, py: 0 }} onClose={() => setError("")}>{error}</Alert>
+        )}
+        {duplicateWarning && (
+          <Alert
+            severity="warning" sx={{ mb: 1.5 }}
+            action={(
+              <Button
+                color="inherit" size="small"
+                onClick={() => needsPayment ? handleCollectPayment(true) : handleSave(true)}
+              >
+                Continue anyway
+              </Button>
+            )}
+          >
+            This phone number is already registered for this seminar.
+          </Alert>
         )}
         <Stack spacing={1.25}>
           <TextField
@@ -311,9 +376,14 @@ export function RegistrationAddDialog({ open, seminars = [], onClose, onCreated 
               </MenuItem>
             ))}
           </TextField>
+          {selectedSeminar && !isUpcoming(selectedSeminar) && (
+            <Alert severity="warning" sx={{ py: 0 }}>
+              This seminar is in the past. Confirm the date before adding a registration.
+            </Alert>
+          )}
           <TextField
             size="small" fullWidth required label="Name" sx={requiredStar}
-            value={form.name} disabled={saving}
+            value={form.name} disabled={saving || Boolean(payment)}
             onChange={(event) => setField("name", event.target.value)}
             inputProps={{ maxLength: REG_NAME_MAX }}
             error={Boolean(errors.name)} helperText={errors.name}
@@ -321,14 +391,14 @@ export function RegistrationAddDialog({ open, seminars = [], onClose, onCreated 
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25}>
             <TextField
               size="small" fullWidth required label="Phone" sx={requiredStar}
-              value={form.phoneNumber} disabled={saving}
+              value={form.phoneNumber} disabled={saving || Boolean(payment)}
               onChange={(event) => setField("phoneNumber", event.target.value)}
               inputProps={{ maxLength: REG_PHONE_MAX, inputMode: "tel" }}
               error={Boolean(errors.phoneNumber)} helperText={errors.phoneNumber}
             />
             <TextField
               size="small" fullWidth label="Email"
-              value={form.email} disabled={saving}
+              value={form.email} disabled={saving || Boolean(payment)}
               onChange={(event) => setField("email", event.target.value)}
               inputProps={{ maxLength: REG_EMAIL_MAX }}
               error={Boolean(errors.email)} helperText={errors.email}
@@ -338,8 +408,8 @@ export function RegistrationAddDialog({ open, seminars = [], onClose, onCreated 
             size="small" fullWidth multiline minRows={2} maxRows={4} label="Remark"
             value={form.remark} disabled={saving}
             onChange={(event) => setField("remark", event.target.value)}
-            inputProps={{ maxLength: REG_REMARK_MAX }}
-            helperText={`${form.remark.length}/${REG_REMARK_MAX}`}
+            inputProps={{ maxLength: paymentRemarkLimit }}
+            helperText={errors.remark || `${form.remark.length}/${paymentRemarkLimit}`}
           />
           {needsPayment && (
             <Box sx={{ p: 1.25, border: "1px dashed #b0bec5", borderRadius: 2 }}>
@@ -348,7 +418,8 @@ export function RegistrationAddDialog({ open, seminars = [], onClose, onCreated 
               </Typography>
               {paymentState === "paid" && payment ? (
                 <Alert severity="success" sx={{ mt: 1, py: 0 }}>
-                  Payment verified. Order {payment.orderId}, payment {payment.paymentId}. It is saved with the registration.
+                  Payment verified. Order {payment.orderId}, payment {payment.paymentId}.
+                  {saving ? " Saving registration..." : " Click Add registration to retry saving without another charge if needed."}
                 </Alert>
               ) : SEMINAR_PAYMENT_ENABLED ? (
                 <>
@@ -379,7 +450,7 @@ export function RegistrationAddDialog({ open, seminars = [], onClose, onCreated 
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 2, py: 1 }}>
-        <Button onClick={() => onClose?.()} disabled={saving} sx={{ textTransform: "none" }}>Cancel</Button>
+        <Button onClick={() => onClose?.()} disabled={saving || Boolean(payment)} sx={{ textTransform: "none" }}>Cancel</Button>
         <Button
           variant="contained" onClick={handleSave} disabled={saving || activeSeminars.length === 0}
           startIcon={saving ? <CircularProgress size={16} color="inherit" /> : null}

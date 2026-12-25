@@ -9,7 +9,7 @@ import { buildSeminarPayload, formFromSeminar, normalizeTime } from "./seminarUt
 //   PUT    /api/seminars/{id}       -> multipart, same parts
 //   DELETE /api/seminars/{id}
 // Write calls need role + email query params, like every other admin API here.
-// The venue link is `gmapLink`. `locationId` is only carried over from older records.
+// The seminar response includes the venue name and link directly.
 
 const authParams = () => ({
   role: sessionStorage.getItem("role") || "",
@@ -27,11 +27,6 @@ const toFormData = (payload, imageFile) => {
 
 export async function getSeminars() {
   const response = await axiosInstance.get("/api/seminars");
-  return unwrap(response);
-}
-
-export async function getSeminarById(id) {
-  const response = await axiosInstance.get(`/api/seminars/${id}`);
   return unwrap(response);
 }
 
@@ -54,17 +49,16 @@ export async function deleteSeminar(id) {
   return unwrap(response);
 }
 
-// Toggles only `active`. The record is re-fetched and sent back unchanged (including the
+// Toggles only `active`. The full list response is sent back unchanged (including the
 // current image URL, otherwise the backend would delete the stored image).
-export async function updateSeminarStatus(id, active) {
-  const seminar = await getSeminarById(id);
+export async function updateSeminarStatus(seminar, active) {
   if (!seminar || typeof seminar !== "object") throw new Error("Could not load the seminar to update.");
   const form = formFromSeminar({ ...seminar, seminarTime: normalizeTime(seminar.seminarTime) });
   const payload = buildSeminarPayload(
     { ...form, active },
     seminar.imageS3Url || ""
   );
-  return updateSeminar(id, payload, null);
+  return updateSeminar(seminar.id, payload, null);
 }
 
 // ---------------------------------------------------------------------------

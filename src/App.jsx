@@ -75,6 +75,8 @@ import {
   RecordSubscription, SubscriptionList,
 } from "./Components/PlanManagement";
 
+import Profile from "./Components/Profile/Profile.jsx";
+
 // Lazy-loaded components
 const SidebarLoginContainer = lazy(
   () => import("./Components/AllLogin/SidebarLoginContainer"),
@@ -111,10 +113,7 @@ const App = () => {
           >
             {/* Dashboard + Profile */}
             <Route path="dashboard" element={<MainDashboard />} />
-            <Route
-              path="Admin-Profile"
-              element={<div>Settings Page Under Construction</div>}
-            />
+            <Route path="profile" element={<Profile />} />
             <Route path="CreateBranch" element={<CreateBranch />} />
             <Route path="incomeexpense" element={<IncomeExpense />} />
             <Route path="CourceFinder" element={<CourseFinder />} />
@@ -223,7 +222,7 @@ const App = () => {
               <Route path="settings" element={<JobSettings />} />
             </Route>
 
-            {/* Seminar Management (superAdmin only, guarded in SeminarsSidebar) */}
+            {/* Seminar Management (page and action access is role-guarded) */}
             <Route path="seminars" element={<SeminarsSidebar />}>
               <Route index element={<Navigate to="dashboard" replace />} />
               <Route path="dashboard" element={<SeminarDashboard />} />

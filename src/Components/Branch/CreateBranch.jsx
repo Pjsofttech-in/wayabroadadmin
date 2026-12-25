@@ -105,6 +105,7 @@ function CreateBranch() {
       setBranchData({
         ...initialBranchState,
         ...branch,
+        password: "",
         candGet: !!branch.candGet,
         candPut: !!branch.candPut,
         candPost: !!branch.candPost,
@@ -168,7 +169,7 @@ function CreateBranch() {
       const confirmed = await AlertService.confirm('Are you sure you want to delete this staff member?');
       if (!confirmed) return;
       
-      await deleteStaff(id);
+      await deleteStaff(id, selectedBranch?.branchEmail);
       AlertService.success('Staff deleted successfully');
       handleStaffSuccess();
     } catch (error) {
@@ -178,13 +179,23 @@ function CreateBranch() {
 
   const handleSave = async () => {
     const requiredFields = ["branchName", "branchEmail", "contact", "pincode"];
-    if (!editId) requiredFields.push("password");
+    // The backend rewrites the password on every update, so it is always needed.
+    requiredFields.push("password");
 
     for (let field of requiredFields) {
       if (!branchData[field]) {
         AlertService.error(`Please fill ${field}`);
         return;
       }
+    }
+
+    if (branchData.password.length < 8) {
+      AlertService.error("Password should be at least 8 characters");
+      return;
+    }
+    if (!/^\d{6}$/.test(String(branchData.pincode))) {
+      AlertService.error("Pincode should be 6 digits");
+      return;
     }
 
     const dataToSave = {
@@ -195,7 +206,7 @@ function CreateBranch() {
     setLoading(true);
     try {
       if (editId) {
-        await updateBranch(editId, dataToSave);
+        await updateBranch(editId, dataToSave, superAdminEmail);
         AlertService.success("Branch updated successfully");
       } else {
         await createBranch(dataToSave, superAdminEmail);
@@ -224,7 +235,7 @@ function CreateBranch() {
 
     setLoading(true);
     try {
-      await deleteBranch(id);
+      await deleteBranch(id, superAdminEmail);
       AlertService.success("Branch deleted successfully");
       fetchBranches();
     } catch (err) {
@@ -471,6 +482,7 @@ function CreateBranch() {
             <Grid item xs={12} md={6}>
               <TextField 
                 label="Password" 
+                helperText={editId ? "Required: enter the current password to keep it, or a new one" : "Minimum 8 characters"}
                 name="password" 
                 value={branchData.password} 
                 onChange={handleChange} 

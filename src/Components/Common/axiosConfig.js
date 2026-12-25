@@ -1,5 +1,6 @@
 import axios from "axios";
 import Swal from "sweetalert2";
+import { guardRequest } from "./sessionGuard";
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080";
 
@@ -28,7 +29,7 @@ axiosInstance.interceptors.request.use(
       delete config.headers.authorization;
     }
 
-    return config;
+    return guardRequest(config);
   },
   (error) => Promise.reject(error)
 );

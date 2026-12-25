@@ -56,6 +56,9 @@ export const loginStaff = async (loginRequest) => {
 
 
 // Super Admin Registration API
+export const logoutStaff = (email) =>
+  apiClient.post("/stafflogout", null, { params: { email }, timeout: 4000 });
+
 export const registerSuperAdmin = async (data) => {
   try {
     const res = await fetch(`${API_BASE_URL}/superAdmin/register`, {

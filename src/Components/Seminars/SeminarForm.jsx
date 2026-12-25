@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Alert, Box, Button, CircularProgress, Stack } from "@mui/material";
 import { message } from "antd";
@@ -19,16 +19,19 @@ export default function SeminarForm() {
   const [error, setError] = useState("");
   const [showErrors, setShowErrors] = useState(false);
   const image = useSeminarImage();
+  const savingRef = useRef(false);
 
-  const errors = useMemo(() => validateSeminarForm(form), [form]);
+  const errors = useMemo(() => validateSeminarForm(form, { disallowPastDate: true }), [form]);
 
   const handleSubmit = async () => {
+    if (savingRef.current) return;
     setError("");
     setShowErrors(true);
     if (Object.keys(errors).length > 0) {
       setError("Please fix the highlighted fields.");
       return;
     }
+    savingRef.current = true;
     setSaving(true);
     try {
       await createSeminar(buildSeminarPayload(form, ""), image.file);
@@ -40,6 +43,7 @@ export default function SeminarForm() {
       setError(text);
       message.error(text);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -60,6 +64,7 @@ export default function SeminarForm() {
           showErrors={showErrors}
           disabled={saving}
           image={image}
+          disallowPastDate
         />
         <Stack
           direction={{ xs: "column-reverse", sm: "row" }}

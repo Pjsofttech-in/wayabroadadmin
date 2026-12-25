@@ -100,6 +100,14 @@ const StaffForm = ({ open, onClose, branchEmail, staffData, onSuccess }) => {
       }
     }
 
+    if (!/^\d{10}$/.test(formData.contact)) {
+      setSnackbar({ open: true, message: 'Contact number should be 10 digits', severity: 'error' });
+      return;
+    }
+    if (!isEdit && formData.password.length < 8) {
+      setSnackbar({ open: true, message: 'Password should be at least 8 characters', severity: 'error' });
+      return;
+    }
     setConfirmOpen(true);
   };
 
@@ -109,7 +117,7 @@ const StaffForm = ({ open, onClose, branchEmail, staffData, onSuccess }) => {
 
     try {
       if (isEdit) {
-        await updateStaff(staffData.id, formData);
+        await updateStaff(staffData.id, formData, branchEmail);
         setSnackbar({ open: true, message: 'Staff updated successfully', severity: 'success' });
       } else {
         await createStaff(formData, branchEmail);
@@ -355,7 +363,7 @@ const StaffForm = ({ open, onClose, branchEmail, staffData, onSuccess }) => {
                           '& .MuiOutlinedInput-root': { borderRadius: 2 },
                           '& .MuiInputLabel-root.Mui-focused': { color: 'primary.main' },
                         }}
-                        helperText="Minimum 6 characters recommended"
+                        helperText="Minimum 8 characters"
                       />
                     </Grid>
                   )}

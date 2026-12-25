@@ -1,15 +1,21 @@
 import React from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
+import { isTokenValid } from "./authUtils";
+import { canAccessPath } from "./accessControl";
 
 const PrivateRoute = ({ children }) => {
-  const authToken = sessionStorage.getItem("authToken");
+  const { pathname } = useLocation();
+  const role = sessionStorage.getItem("role");
 
-  if (!authToken) {
-    // Redirect to login if not authenticated
-    return <Navigate to="/wayabroadadmin" />;
+  if (!isTokenValid() || !["superAdmin", "branch", "staff"].includes(role)) {
+    sessionStorage.clear();
+    return <Navigate to="/wayabroadadmin" replace />;
   }
 
-  // Render the protected route
+  if (!canAccessPath(pathname, role)) {
+    return <Navigate to="/wayabroadadmin/admin/dashboard" replace />;
+  }
+
   return children;
 };
 

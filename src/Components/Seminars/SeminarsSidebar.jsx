@@ -4,8 +4,9 @@ import { Box, Button, Paper, Stack } from "@mui/material";
 
 const SEMINARS_BASE = "/wayabroadadmin/admin/seminars";
 
-// Roles that may use Seminar Management (same list as the sidebar menu entry).
-const SEMINAR_ROLES = ["superAdmin"];
+// Branch and Staff can view seminars and register people. Only superAdmin manages them.
+const SEMINAR_ROLES = ["superAdmin", "branch", "staff"];
+const VIEWER_PAGES = [`${SEMINARS_BASE}/list`, `${SEMINARS_BASE}/registrations`];
 
 const items = [
   { label: "Dashboard", to: `${SEMINARS_BASE}/dashboard` },
@@ -25,6 +26,13 @@ export default function SeminarsSidebar() {
     return <Navigate to="/wayabroadadmin/admin/dashboard" replace />;
   }
 
+  const isAdmin = userRole === "superAdmin";
+  const path = pathname.toLowerCase().replace(/\/+$/, "");
+  if (!isAdmin && !VIEWER_PAGES.includes(path)) {
+    return <Navigate to={`${SEMINARS_BASE}/list`} replace />;
+  }
+  const visibleItems = isAdmin ? items : items.filter((item) => VIEWER_PAGES.includes(item.to));
+
   return (
     <Box sx={{ width: "100%", minWidth: 0 }}>
       <Paper
@@ -41,7 +49,7 @@ export default function SeminarsSidebar() {
         }}
       >
         <Stack direction="row" spacing={1} sx={{ width: "100%", minWidth: 520 }}>
-          {items.map((item) => {
+          {visibleItems.map((item) => {
             const active = pathname === item.to;
             return (
               <NavLink key={item.to} to={item.to} style={{ textDecoration: "none", flex: 1 }}>

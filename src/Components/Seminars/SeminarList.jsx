@@ -7,15 +7,13 @@ import {
   CheckCircleOutlineRounded, CurrencyRupeeRounded, EventAvailableRounded, EventNoteRounded, FilterAltOffRounded,
   FilterAltRounded, GroupsRounded, FilterListRounded, PauseCircleOutlineRounded, PaymentsRounded,
 } from "@mui/icons-material";
-import { getJobSettings } from "../Jobs/JobService";
-import { deleteSeminar, getSeminars, updateSeminarStatus } from "./SeminarService";
+import { deleteSeminar, getSeminarRegistrations, getSeminars, updateSeminarStatus } from "./SeminarService";
 import SeminarDetailDialog from "./SeminarDetailDialog";
 import { OverviewCard } from "./SeminarUi";
 import { filterPanelSx, overviewGridWideSx, tableSx } from "./seminarStyles";
 import {
   asArray, compareSeminars, errorMessage, formatAmount, formatCount, formatDate, formatRevenue, formatTime,
-  getTotalRegistrations, getTotalRevenue, sumKnown,
-  isPaid, isUpcoming, normalizeDate, resolveLocation,
+  countRegistrations, getTotalRevenue, sumKnown, isPaid, isUpcoming, normalizeDate,
 } from "./seminarUtils";
 
 const SEMINARS_BASE = "/wayabroadadmin/admin/seminars";
@@ -63,7 +61,7 @@ export default function SeminarList() {
   const canEdit = (sessionStorage.getItem("role") || "") === "superAdmin";
 
   const [seminars, setSeminars] = useState([]);
-  const [settings, setSettings] = useState({ country: [], location: [] });
+  const [counts, setCounts] = useState(null); // null = not available
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [warning, setWarning] = useState("");
@@ -76,40 +74,42 @@ export default function SeminarList() {
   // IDs of seminars whose Active/Inactive toggle is currently being saved.
   const [statusUpdatingIds, setStatusUpdatingIds] = useState([]);
 
-  const load = useCallback(async () => {
+  const loadSeminars = useCallback(async () => {
     setLoading(true);
     setError("");
-    setWarning("");
-    const [seminarResult, countryResult, locationResult] = await Promise.allSettled([
-      getSeminars(),
-      getJobSettings("country"),
-      getJobSettings("location"),
-    ]);
-    if (seminarResult.status === "fulfilled") {
-      setSeminars(asArray(seminarResult.value));
-    } else {
-      console.error("Failed to load seminars:", seminarResult.reason);
-      setSeminars([]);
-      setError(errorMessage(seminarResult.reason, "Failed to load seminars."));
-    }
-    setSettings({
-      country: countryResult.status === "fulfilled" ? asArray(countryResult.value) : [],
-      location: locationResult.status === "fulfilled" ? asArray(locationResult.value) : [],
-    });
-    if (countryResult.status === "rejected" || locationResult.status === "rejected") {
-      setWarning("Country and location names could not be loaded.");
+    try {
+      setSeminars(asArray(await getSeminars()));
+    } catch (loadError) {
+      console.error("Failed to load seminars:", loadError);
+      setError(errorMessage(loadError, "Failed to load seminars."));
     }
     setLoading(false);
   }, []);
 
+  const loadRegistrations = useCallback(async () => {
+    setWarning("");
+    try {
+      setCounts(countRegistrations(asArray(await getSeminarRegistrations())));
+    } catch (loadError) {
+      console.error("Failed to load seminar registrations:", loadError);
+      setCounts(null);
+      setWarning(errorMessage(loadError, "Registration counts could not be loaded."));
+    }
+  }, []);
+
+  const load = useCallback(
+    () => Promise.all([loadSeminars(), loadRegistrations()]),
+    [loadSeminars, loadRegistrations]
+  );
+
   useEffect(() => { load(); }, [load]);
 
-  // Add location / country names to each seminar. Earliest seminar first.
+  // Earliest seminar first.
   const rows = useMemo(
     () => seminars
-      .map((item) => ({ ...item, ...resolveLocation(item.locationId, settings.location) }))
+      .map((item) => ({ ...item, registrationCount: counts ? counts.get(String(item.id)) || 0 : null }))
       .sort(compareSeminars),
-    [seminars, settings.location]
+    [seminars, counts]
   );
 
   const filteredRows = useMemo(() => {
@@ -117,7 +117,7 @@ export default function SeminarList() {
     const now = new Date();
     return rows.filter((item) => {
       if (keyword) {
-        const haystack = [item.seminarTitle, item.address, item.information]
+        const haystack = [item.seminarTitle, item.location, item.address, item.information]
           .filter(Boolean).join(" ").toLowerCase();
         if (!haystack.includes(keyword)) return false;
       }
@@ -141,7 +141,7 @@ export default function SeminarList() {
       upcoming: rows.filter((item) => isUpcoming(item, now)).length,
       paid: rows.filter(isPaid).length,
       // Backend-provided per-seminar figures, added up for the header cards.
-      paidRegistrations: sumKnown(rows, getTotalRegistrations),
+      registrations: sumKnown(rows, (row) => row.registrationCount),
       revenue: sumKnown(rows, getTotalRevenue),
     };
   }, [rows]);
@@ -167,7 +167,7 @@ export default function SeminarList() {
     try {
       await deleteSeminar(id);
       message.success("Seminar deleted successfully.");
-      await load();
+      setSeminars((previous) => previous.filter((item) => String(item.id) !== String(id)));
     } catch (requestError) {
       console.error("Failed to delete seminar:", requestError);
       message.error(
@@ -183,9 +183,11 @@ export default function SeminarList() {
     const id = record.id;
     setStatusUpdatingIds((previous) => [...previous, id]);
     try {
-      await updateSeminarStatus(id, checked);
+      await updateSeminarStatus(record, checked);
       message.success(`Seminar ${checked ? "activated" : "deactivated"}.`);
-      await load();
+      setSeminars((previous) => previous.map((item) =>
+        String(item.id) === String(id) ? { ...item, active: checked } : item
+      ));
     } catch (requestError) {
       console.error("Failed to update seminar status:", requestError);
       message.error(errorMessage(requestError, "Failed to update seminar status."));
@@ -204,8 +206,6 @@ export default function SeminarList() {
         : null,
     },
     { title: "Seminar Title", dataIndex: "seminarTitle", key: "seminarTitle", ellipsis: true, render: text },
-    // Shows "-" until the backend returns createdAt in SeminarResponseDTO.
-    { title: "Created At", dataIndex: "createdAt", key: "createdAt", width: 110, render: (value) => formatDate(value) },
     { title: "Seminar Date", dataIndex: "seminarDate", key: "seminarDate", width: 110, render: (value) => formatDate(value) },
     { title: "Time", dataIndex: "seminarTime", key: "seminarTime", width: 85, responsive: ["sm"], render: (value) => formatTime(value) },
     {
@@ -219,12 +219,12 @@ export default function SeminarList() {
     { title: "Fee", key: "amount", width: 90, ellipsis: true, responsive: ["md"], render: (_, record) => formatAmount(record) },
     {
       title: "Total Reg.", key: "totalRegistrations", width: 80, align: "right", responsive: ["md"],
-      render: (_, record) => formatCount(getTotalRegistrations(record)),
+      render: (_, record) => formatCount(record.registrationCount),
     },
-    {
+    ...(canEdit ? [{
       title: "Revenue", key: "totalRevenue", width: 100, align: "right", ellipsis: true, responsive: ["md"],
       render: (_, record) => formatRevenue(getTotalRevenue(record)),
-    },
+    }] : []),
     {
       title: "Status", dataIndex: "active", key: "active", width: 110,
       render: (active, record) => {
@@ -252,7 +252,7 @@ export default function SeminarList() {
             <span onClick={(event) => event.stopPropagation()}>
               <Popconfirm
                 title={`Delete "${record.seminarTitle || `seminar #${record.id}`}"?`}
-                description="This action cannot be undone."
+                description={`This action cannot be undone. ${formatCount(record.registrationCount)} registrations are currently recorded.`}
                 onConfirm={() => handleDelete(record.id)}
                 okText="Delete"
                 cancelText="Cancel"
@@ -287,21 +287,31 @@ export default function SeminarList() {
     { title: "Upcoming", value: overview.upcoming, icon: <EventAvailableRounded />, color: "#7654B8", onClick: () => toggleFilter("timeline", "upcoming"), selected: filters.timeline === "upcoming" },
     { title: "Paid Seminars", value: overview.paid, icon: <PaymentsRounded />, color: "#17A2B8", onClick: () => toggleFilter("seminarType", "PAID"), selected: filters.seminarType === "PAID" },
     { title: "Matching Filters", value: filteredRows.length, icon: <FilterAltRounded />, color: "#D49A16" },
-    { title: "Paid Registrations", value: overview.paidRegistrations, icon: <GroupsRounded />, color: "#E0674F" },
+    { title: "Total Registrations", value: overview.registrations, icon: <GroupsRounded />, color: "#E0674F" },
     { title: "Total Revenue", value: overview.revenue, prefix: "₹", icon: <CurrencyRupeeRounded />, color: "#29965A" },
   ];
 
   return (
     <Box sx={{ width: "100%", minWidth: 0, pb: 1 }}>
       {error && (
-        <Alert severity="error" sx={{ mb: 1, py: 0 }} onClose={() => setError("")}>{error}</Alert>
+        <Alert
+          severity="error" sx={{ mb: 1, py: 0 }} onClose={() => setError("")}
+          action={<Button color="inherit" size="small" onClick={loadSeminars}>Retry</Button>}
+        >
+          {error}
+        </Alert>
       )}
       {warning && (
-        <Alert severity="warning" sx={{ mb: 1, py: 0 }} onClose={() => setWarning("")}>{warning}</Alert>
+        <Alert
+          severity="warning" sx={{ mb: 1, py: 0 }} onClose={() => setWarning("")}
+          action={<Button color="inherit" size="small" onClick={loadRegistrations}>Retry</Button>}
+        >
+          {warning}
+        </Alert>
       )}
 
       <Box sx={oneLineCardsSx}>
-        {overviewCards.map((card) => <OverviewCard key={card.title} loading={loading} {...card} />)}
+        {overviewCards.filter((card) => canEdit || card.title !== "Total Revenue").map((card) => <OverviewCard key={card.title} loading={loading} {...card} />)}
       </Box>
 
       <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap spacing={1} sx={{ mb: 1 }}>
@@ -383,7 +393,10 @@ export default function SeminarList() {
             showTotal: (count, range) => `${range[0]}-${range[1]} of ${count}`,
             onChange: (current, size) => { setPage(current); setPageSize(size); },
           }}
-          locale={{ emptyText: activeFilterCount > 0 ? "No seminars match these filters." : "No seminars yet. Use Create Seminar to add one." }}
+          locale={{
+            emptyText: error ? "Seminars could not be loaded." : activeFilterCount > 0
+              ? "No seminars match these filters." : "No seminars yet. Use Create Seminar to add one.",
+          }}
         />
       </Box>
 
@@ -391,9 +404,8 @@ export default function SeminarList() {
         open={detailOpen}
         seminar={detailSeminar}
         canEdit={canEdit}
-        settings={settings}
         onClose={() => setDetailOpen(false)}
-        onUpdated={load}
+        onUpdated={loadSeminars}
       />
     </Box>
   );
