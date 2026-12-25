@@ -115,7 +115,7 @@ const Header = memo(() => {
         {/* Left: Logo + Company Name */}
         <Box sx={{ display: "flex", alignItems: "center" }}>
           <Link
-            to="/admin/combineDash"
+            to="/wayabroadadmin/admin/dashboard"
             style={{
               display: "flex",
               alignItems: "center",

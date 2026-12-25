@@ -27,8 +27,7 @@ export default function InquiryDetailsModal({
           
           const inquiryData = await getEnquiryById(inquiry.id, role, email);
           setFormValues(inquiryData);
-        } catch (error) {
-          console.error("Failed to fetch inquiry data:", error);
+        } catch {
           AlertService.error("Failed to load inquiry data");
         } finally {
           setLoading(false);
@@ -48,10 +47,6 @@ export default function InquiryDetailsModal({
       await onUpdate(formData);
       AlertService.success("Inquiry updated successfully!");
       onClose();
-    } catch (error) {
-      console.error("Update failed:", error);
-      AlertService.error(error.message || "Failed to update inquiry");
-      throw error;
     } finally {
       setIsSubmitting(false);
     }
@@ -65,7 +60,6 @@ export default function InquiryDetailsModal({
         AlertService.success("Inquiry deleted successfully!");
         onClose();
       } catch (error) {
-        console.error("Delete failed:", error);
         AlertService.error(error.message || "Failed to delete inquiry");
       }
     }

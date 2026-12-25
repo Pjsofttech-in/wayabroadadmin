@@ -6,14 +6,8 @@ export const getAllEnquiries = async (role, email, branchCode) => {
   if (branchCode && branchCode !== 'All') {
     params.branchCode = branchCode;
   }
-  console.log('Fetching all enquiries with params:', params);
-  try {
-    const res = await axiosInstance.get("/getAllEnquiries", { params });
-    return res.data;
-  } catch (error) {
-    console.error('Error fetching all enquiries:', error);
-    throw error;
-  }
+  const res = await axiosInstance.get("/getAllEnquiries", { params });
+  return res.data;
 };
 
 export const getEnquiryById = async (id, role, email) => {
@@ -48,8 +42,8 @@ export const updateEnquiry = async (id, formData, image, role, email) => {
         if (!isNaN(date.getTime())) {
           return date.toISOString().split('T')[0];
         }
-      } catch (e) {
-        console.warn('Could not parse date:', dateValue);
+      } catch {
+        return dateValue;
       }
     }
     return dateValue;
@@ -65,7 +59,6 @@ export const updateEnquiry = async (id, formData, image, role, email) => {
       } else {
         // If we can't format the date properly, remove it to avoid backend issues
         delete enquiryData[field];
-        console.warn(`Removed problematic date field: ${field}`);
       }
     }
   });
@@ -130,7 +123,6 @@ export const updateEnquiry = async (id, formData, image, role, email) => {
   }
 
   // Add the enquiry object as a JSON string
-  console.log('Sending enquiry data for update:', cleanEnquiryData);
   data.append('enquiry', JSON.stringify(cleanEnquiryData));
 
   // Add the photo if it exists
@@ -216,19 +208,9 @@ export const filterEnquiries = async (
     }
   });
 
-  try {
-    const response = await axiosInstance.post(`/filter?${params.toString()}`, null, {
-      headers: { 'Content-Type': 'application/json' }
-    });
-    
-    return response.data;
-  } catch (error) {
-    console.error('Error filtering enquiries:', {
-      message: error.message,
-      response: error.response?.data,
-      status: error.response?.status,
-      params: queryParams
-    });
-    throw error;
-  }
+  const response = await axiosInstance.post(`/filter?${params.toString()}`, null, {
+    headers: { 'Content-Type': 'application/json' }
+  });
+
+  return response.data;
 };

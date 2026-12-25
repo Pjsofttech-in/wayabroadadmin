@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { partnerService } from './partnerService';
+import React, { useRef, useState } from "react";
+import { partnerService, PARTNER_DOCUMENT_FIELDS } from './partnerService';
 import {
   Box,
   Button,
@@ -101,6 +101,9 @@ export default function AddPartner() {
   const [activeStep, setActiveStep] = useState(0);
   const [msg, setMsg] = useState({ open: false, text: "", severity: "success" });
   const [files, setFiles] = useState({});
+  const [pendingDocumentUpload, setPendingDocumentUpload] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitInProgress = useRef(false);
   const [formData, setFormData] = useState({
     businessName: "",
     partnerName: "",
@@ -130,36 +133,68 @@ export default function AddPartner() {
   });
 
   const handleSubmit = async () => {
+    if (submitInProgress.current) return false;
+
+    if (pendingDocumentUpload?.blocked) {
+      setMsg({
+        open: true,
+        text: "The partner was created, but its ID was not returned. Do not retry partner creation; contact support to complete the document upload.",
+        severity: "error"
+      });
+      return false;
+    }
+
+    const missingDocuments = PARTNER_DOCUMENT_FIELDS.filter((field) => !files[field]);
+    if (missingDocuments.length > 0) {
+      setMsg({
+        open: true,
+        text: "Select all four required documents before submitting.",
+        severity: "error"
+      });
+      return false;
+    }
+
+    submitInProgress.current = true;
+    setIsSubmitting(true);
+    let partnerForUpload = pendingDocumentUpload;
+
     try {
-      const partnerData = {
-        ...formData,
-        conductedBy: !formData.conductedBy ? 'Web' : (formData.conductedBy === 'web' ? 'Web' : formData.conductedBy),
-        role: formData.role || "partner"
-      };
-      
-      // Create the partner first
-      const createdPartner = await partnerService.createPartner(partnerData);
-      
-      // If there are files to upload, do it after creating the partner
-      if (Object.keys(files).length > 0) {
-        const documentData = {
-          contractPdf: files.contractPdf,
-          commissionAgreementPdf: files.commissionPdf,
-          panCard: files.panPdf,
-          gstCertificate: files.gstPdf
+      if (!partnerForUpload) {
+        const partnerData = {
+          ...formData,
+          conductedBy: !formData.conductedBy ? 'Web' : (formData.conductedBy === 'web' ? 'Web' : formData.conductedBy),
+          role: formData.role || "partner"
         };
-        
-        await partnerService.uploadPartnerDocuments(
-          createdPartner.id,
-          documentData,
-          partnerData.role,
-          partnerData.partnerEmail
-        );
+        const createdPartner = await partnerService.createPartner(partnerData);
+
+        if (!createdPartner?.id) {
+          setPendingDocumentUpload({ blocked: true });
+          setMsg({
+            open: true,
+            text: "The partner was created, but no partner ID was returned, so documents could not be uploaded. Do not retry partner creation; contact support.",
+            severity: "error"
+          });
+          return false;
+        }
+
+        partnerForUpload = {
+          id: createdPartner.id,
+          role: partnerData.role,
+          email: partnerData.partnerEmail
+        };
+        setPendingDocumentUpload(partnerForUpload);
       }
+
+      await partnerService.uploadPartnerDocuments(
+        partnerForUpload.id,
+        files,
+        sessionStorage.getItem("role"),
+        sessionStorage.getItem("email")
+      );
 
       setMsg({
         open: true,
-        text: "Partner created successfully!",
+        text: "Partner and documents created successfully!",
         severity: "success"
       });
 
@@ -191,15 +226,24 @@ export default function AddPartner() {
         createdByEmail: sessionStorage.getItem('email') || '',
         role: "partner"
       });
-      
-      return createdPartner; // Return the created partner for chaining
+      setFiles({});
+      setPendingDocumentUpload(null);
+      setActiveStep(0);
+      return true;
     } catch (error) {
-      console.error("Error creating partner:", error);
+      console.error("Error creating partner or uploading documents:", error);
+      const partnerWasCreated = Boolean(partnerForUpload);
       setMsg({
         open: true,
-        text: error.response?.data?.message || "Error creating partner. Please try again.",
+        text: partnerWasCreated
+          ? `Partner created, but document upload failed. Retry to upload the documents; the partner will not be created again. ${error.response?.data?.message || error.message || ""}`.trim()
+          : error.response?.data?.message || error.message || "Error creating partner. Please try again.",
         severity: "error"
       });
+      return false;
+    } finally {
+      submitInProgress.current = false;
+      setIsSubmitting(false);
     }
   };
 
@@ -257,7 +301,6 @@ export default function AddPartner() {
             onFileChange={handleFileChange}
             onSubmit={handleSubmit}
             onUploadComplete={() => {
-              // Reset form and files after successful submission
               setFiles({});
               setActiveStep(0);
             }}
@@ -315,7 +358,7 @@ export default function AddPartner() {
         {getStepContent(activeStep)}
         <Box sx={{ mt: 4, display: 'flex', justifyContent: 'space-between' }}>
           <Button
-            disabled={activeStep === 0}
+            disabled={activeStep === 0 || isSubmitting || Boolean(pendingDocumentUpload)}
             onClick={handleBack}
             variant="outlined"
             size="large"
@@ -327,6 +370,7 @@ export default function AddPartner() {
             <Button
               variant="contained"
               onClick={handleSubmit}
+              disabled={isSubmitting}
               size="large"
               sx={{ minWidth: 120 }}
             >

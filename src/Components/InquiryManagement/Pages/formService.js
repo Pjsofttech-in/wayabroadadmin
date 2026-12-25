@@ -2,7 +2,6 @@
 import axiosInstance from "../../Common/axiosConfig";
 //import { message } from "antd";
 export async function createAbroadInquiry(formData, email, role) {
-  try {
     // Create a new FormData instance
     const data = new FormData();
     
@@ -12,10 +11,12 @@ export async function createAbroadInquiry(formData, email, role) {
     
     // Remove photo and IDs from enquiry data as they will be added separately
     // Use 'collage' (with correct spelling for backend) to match backend expectations
-    const idFields = ['continentId', 'countryId', 'stateId', 'cityId', 'universityId', 'streamId', 'courseId'];
+    const idFields = ['continentId', 'countryId', 'stateId', 'cityId', 'universityId'];
     
     // Remove IDs from enquiry data
     idFields.forEach(id => delete enquiryData[id]);
+    delete enquiryData.streamId;
+    delete enquiryData.courseId;
     
     // Remove collageId since we'll use collage instead
     delete enquiryData.collageId;
@@ -44,7 +45,7 @@ export async function createAbroadInquiry(formData, email, role) {
     
     // Add the photo if it exists
     if (photo) {
-      data.append('photo', photo);
+      data.append('image', photo);
     }
     
     // Add documents if they exist
@@ -59,13 +60,15 @@ export async function createAbroadInquiry(formData, email, role) {
     data.append('role', role);
     data.append('email', email);
     data.append('createdByEmail', email); // Add createdByEmail for role-based filtering
-    const branchCode = sessionStorage.getItem("branchCode") || "";
-    data.append('branchCode', branchCode);
+    const branchCode = sessionStorage.getItem("branchCode");
+    if (branchCode) {
+      data.append('branchCode', branchCode);
+    }
     
     // Ensure all required fields are present in the form data
     const requiredFields = [
       'continentId', 'countryId', 'stateId', 'cityId', 
-      'universityId', 'courseId'
+      'universityId'
     ];
     
     // Add collegeId separately as it's handled specially
@@ -82,12 +85,6 @@ export async function createAbroadInquiry(formData, email, role) {
       }
     });
     
-    // Log the data being sent (for debugging)
-    console.log('FormData entries:');
-    for (let [key, value] of data.entries()) {
-      console.log(`${key}:`, key === 'enquiry' ? JSON.parse(value) : value);
-    }
-
     const config = {
       headers: {
         'Content-Type': 'multipart/form-data',
@@ -96,24 +93,10 @@ export async function createAbroadInquiry(formData, email, role) {
 
     const response = await axiosInstance.post("/createEnquiry", data, config);
     return response.data;
-  } catch (error) {
-    console.error("Error in createAbroadInquiry:", error);
-    if (error.response) {
-      console.error("Response data:", error.response.data);
-      console.error("Response status:", error.response.status);
-      console.error("Response headers:", error.response.headers);
-    } else if (error.request) {
-      console.error("No response received:", error.request);
-    } else {
-      console.error("Error setting up request:", error.message);
-    }
-    throw error;
-  }
 }
 
 // Get all courses
 export const getAllCourses = async () => {
-  try {
     const role = sessionStorage.getItem('role') || 'staff';
     const email = sessionStorage.getItem('email') || '';
     const response = await axiosInstance.get('/getAllCourses', {
@@ -124,10 +107,6 @@ export const getAllCourses = async () => {
       }
     });
     return response.data;
-  } catch (error) {
-    console.error('Error fetching courses:', error);
-    throw error;
-  }
 };
 
 // Get all streams
@@ -135,15 +114,10 @@ export const getAllStreams = async () => {
   const role = sessionStorage.getItem('role') || 'staff';
   const email = sessionStorage.getItem('email') || '';
   
-  try {
     const response = await axiosInstance.get('/getAllStreams', {
       params: { role, email }
     });
     return response.data;
-  } catch (error) {
-    console.error('Error fetching streams:', error);
-    throw error;
-  }
 };
 
 // Get all Conducted By
@@ -151,34 +125,24 @@ export const getAllConductBy = async () => {
   const role = sessionStorage.getItem("role") || "staff";
   const email = sessionStorage.getItem("email") || "";
 
-  try {
     const response = await axiosInstance.get("/getAllConductBy", {
       params: { role, email },
     });
     return response.data;
-  } catch (error) {
-    console.error("Error fetching Conducted By list:", error);
-    throw error;
-  }
 };
 
 // Add this to your formService.js
 export const updateAbroadInquiry = async (id, formData) => {
-  try {
     const response = await axiosInstance.put(`/updateEnquiry/${id}`, formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
     });
     return response.data;
-  } catch (error) {
-    throw error;
-  }
 };
 
 // ✅ Get all staff by branchCode
 export const getAllStaffWithBranchCode = async () => {
-  try {
     const branchCode = sessionStorage.getItem("branchCode") || "";
     
     const response = await axiosInstance.get("/getAllStaffWithBranchCode", {
@@ -188,8 +152,4 @@ export const getAllStaffWithBranchCode = async () => {
     });
 
     return response.data;
-  } catch (error) {
-    console.error("Error fetching staff with branchCode:", error);
-    throw error;
-  }
 };

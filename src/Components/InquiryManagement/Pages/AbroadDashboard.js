@@ -29,23 +29,20 @@ export const YEARS = Array.from({ length: 5 }, (_, i) => {
  * @param {number} [month] - The month to fetch data for (1-12)
  * @param {number} [startYear] - Start year for range
  * @param {number} [endYear] - End year for range
- * @param {string} [branchCode] - Optional branch code to filter by
  * @returns {Promise<Object>} Response containing counts and data
  */
 export const fetchInquiryCounts = async ({ 
   year, 
   month, 
   startYear, 
-  endYear, 
-  branchCode = 'all' 
+  endYear
 } = {}) => {
   try {
     const params = {
       year,
       month,
       startYear,
-      endYear,
-      branchCode: branchCode === 'all' ? undefined : branchCode
+      endYear
     };
 
     const response = await axiosInstance.get('/inquiry-counts', { params });
@@ -78,8 +75,7 @@ export const fetchInquiryCounts = async ({
         total: response.data.totalCount || 0
       };
     }
-  } catch (error) {
-    console.error('Error fetching inquiry counts:', error);
+  } catch {
     
     // Return appropriate empty response based on the expected type
     if (year != null && month != null) {
@@ -112,25 +108,12 @@ export const fetchInquiryCounts = async ({
 };
 
 // For backward compatibility
-export const fetchDailyInquiryCounts = async (year, month, branchCode = 'all') => {
-  const result = await fetchInquiryCounts({ year, month, branchCode });
+export const fetchDailyInquiryCounts = async (year, month) => {
+  const result = await fetchInquiryCounts({ year, month });
   return {
     dailyCounts: result.data,
     total: result.total
   };
-};
-
-/**
- * Fetches all branches (admin only)
- * @returns {Promise<Array>} List of branches
- */
-export const fetchBranches = async () => {
-  try {
-    const response = await axiosInstance.get('/dashboard/branches');
-    return response.data || [];
-  } catch (error) {
-    return [];
-  }
 };
 
 /**
@@ -165,8 +148,7 @@ export const fetchStreamWiseInquiriesByMonth = async (month, year, branchCode = 
 
     const response = await axiosInstance.get('/dashboard/stream/by-month', { params });
     return Array.isArray(response.data) ? response.data : [];
-  } catch (error) {
-    console.error('Error fetching stream-wise inquiries:', error);
+  } catch {
     return [];
   }
 };
@@ -198,7 +180,7 @@ export const fetchCourseWiseInquiriesByMonth = async (month, year, branchCode = 
 
     const response = await axiosInstance.get('/dashboard/course/by-month', { params });
     return Array.isArray(response.data) ? response.data : [];
-  } catch (error) {
+  } catch {
     return [];
   }
 };
@@ -227,7 +209,7 @@ export const fetchStreamWiseInquiries = async (branchCode = 'all') => {
       last365Days: item.last365Days || 0,
       totalInquiries: item.totalInquiries || 0
     }));
-  } catch (error) {
+  } catch {
     return [];
   }
 };
@@ -256,8 +238,7 @@ export const fetchCourseWiseInquiries = async (branchCode = 'all') => {
       last365Days: item.last365Days || 0,
       totalInquiries: item.totalInquiries || 0
     }));
-  } catch (error) {
-    console.error('Error fetching course-wise inquiries:', error);
+  } catch {
     return [];
   }
 };
@@ -307,7 +288,7 @@ export const fetchConductedByData = async (branchCode = 'all') => {
     });
     
     return transformedData;
-  } catch (error) {
+  } catch {
     return [];
   }
 };
@@ -328,37 +309,21 @@ export const fetchConductWiseInquiriesByMonth = async (month, branchCode = 'all'
     });
     
     return Array.isArray(response.data) ? response.data : [];
-  } catch (error) {
+  } catch {
     return [];
   }
 };
 
 export const fetchDashboardData = async (branchId = 'all') => {
-  try {
-    const [branches, streamData, courseData, conductedByData, streamWiseInquiriesByMonth, courseWiseInquiriesByMonth, conductWiseInquiriesByMonth] = await Promise.all([
-      fetchBranches(),
-      fetchStreamWiseInquiries(branchId),
-      fetchCourseWiseInquiries(branchId),
-      fetchConductedByData(branchId),
-      fetchStreamWiseInquiriesByMonth(1, 2023, branchId),
-      fetchCourseWiseInquiriesByMonth(1, 2023, branchId),
-      fetchConductWiseInquiriesByMonth(1, branchId)
-    ]);
-    
-    // Ensure branches have the correct structure
-    const formattedBranches = Array.isArray(branches) ? branches.map(branch => ({
-      id: branch.code || branch.id,
-      name: branch.name || 'Unnamed Branch',
-      code: branch.code || branch.id
-    })) : [];
-    
-    return {
-      branches,
-      streamWiseData: streamData,
-      courseWiseData: courseData,
-      conductedByData: conductedByData || []
-    };
-  } catch (error) {
-    throw error;
-  }
+  const [streamData, courseData, conductedByData] = await Promise.all([
+    fetchStreamWiseInquiries(branchId),
+    fetchCourseWiseInquiries(branchId),
+    fetchConductedByData(branchId)
+  ]);
+
+  return {
+    streamWiseData: streamData,
+    courseWiseData: courseData,
+    conductedByData: conductedByData || []
+  };
 };

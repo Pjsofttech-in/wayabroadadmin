@@ -194,7 +194,6 @@ const AbroadInquiryDashboard = () => {
   // Transform conducted by data for stacked bar chart
   const conductedByStackedData = React.useMemo(() => {
     if (!Array.isArray(conductedByData)) {
-      console.error('conductedByData is not an array:', conductedByData);
       return [];
     }
     
@@ -238,8 +237,7 @@ const AbroadInquiryDashboard = () => {
         .filter(item => item.total > 0)
         .sort((a, b) => b.total - a.total);
         
-    } catch (error) {
-      console.error('Error transforming conducted by data:', error);
+    } catch {
       return [];
     }
   }, [conductedByData]);
@@ -247,7 +245,6 @@ const AbroadInquiryDashboard = () => {
   // Get all unique statuses for the legend
   const streamStatuses = getStatuses(streamWiseData);
   const courseStatuses = getStatuses(courseWiseData);
-  const conductedByStatuses = timePeriods;
   
   // Common props for both charts
   const commonChartProps = {
@@ -275,7 +272,7 @@ const AbroadInquiryDashboard = () => {
     motionDamping: 15,
     enableGridY: true,
     enableLabel: true,
-    tooltip: ({ id, value, color, indexValue, label }) => (
+    tooltip: ({ value, color, indexValue, label }) => (
       <div style={{ 
         background: 'white', 
         padding: '8px 12px', 
@@ -332,11 +329,9 @@ const AbroadInquiryDashboard = () => {
           // Add "All Branches" as the first option
           setBranches([{ branchCode: "All", branchName: "All Branches" }, ...branchList]);
         } else {
-          console.warn("Invalid branch data received:", branchMap);
           setBranches([{ branchCode: "All", branchName: "All Branches" }]);
         }
-      } catch (error) {
-        console.error("Error fetching branches:", error);
+      } catch {
         setBranches([{ branchCode: "All", branchName: "All Branches" }]);
       }
     };
@@ -355,8 +350,7 @@ const AbroadInquiryDashboard = () => {
         setCourseWiseData(data.courseWiseData || []);
         setConductedByData(data.conductedByData || []);
         setError(null);
-      } catch (err) {
-        console.error("Error fetching dashboard data:", err);
+      } catch {
         setError("Failed to load dashboard data");
       } finally {
         setIsLoading(false);
@@ -431,7 +425,9 @@ const AbroadInquiryDashboard = () => {
         <Typography variant="h5" gutterBottom sx={{ fontWeight: 'bold', mb: 3 }}>
           Monthly Inquiry Analysis
         </Typography>
-        <MonthlyInquiryGraphs />
+        <MonthlyInquiryGraphs
+          branchCode={selectedBranch === "All" ? "all" : selectedBranch}
+        />
       </Box>
 
       {/* Error Snackbar */}

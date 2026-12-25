@@ -12,6 +12,7 @@ import { partnerService } from "./partnerService";
 import LoadingOverlay from "../Common/LoadingOverlay";
 import AlertService from "../Common/AlertService";
 import ErrorBoundary from "../Common/ErrorBoundary";
+import { PARTNER_DOCUMENT_FIELDS } from "./partnerService";
 
 function DocumentUploadContent({ 
   files, 
@@ -25,25 +26,25 @@ function DocumentUploadContent({
   const documents = [
     { 
       label: "Contract PDF", 
-      name: "contractPdf", 
+      name: "contract",
       accept: ".pdf",
       description: "Upload the signed contract document in PDF format"
     },
     { 
       label: "Commission Agreement", 
-      name: "commissionAgreementPdf", 
+      name: "commission",
       accept: ".pdf",
       description: "Upload the commission agreement in PDF format"
     },
     { 
       label: "PAN Card", 
-      name: "panCard", 
+      name: "pan",
       accept: ".pdf,.jpg,.jpeg,.png",
       description: "Upload PAN card (PDF or image)"
     },
     { 
       label: "GST Certificate", 
-      name: "gstCertificate", 
+      name: "gst",
       accept: ".pdf,.jpg,.jpeg,.png",
       description: "Upload GST certificate (PDF or image)"
     },
@@ -56,18 +57,16 @@ function DocumentUploadContent({
     try {
       setLoading(true);
       setUploadError(null);
+      let onSubmitResult;
       
       if (onSubmit) {
         // If parent component provides an onSubmit handler, use it
-        await onSubmit();
+        onSubmitResult = await onSubmit();
       } else if (partnerId) {
         // Otherwise, use the default upload behavior
-        const filesToUpload = {
-          contractPdf: files.contractPdf,
-          commissionAgreementPdf: files.commissionAgreementPdf,
-          panCard: files.panCard,
-          gstCertificate: files.gstCertificate
-        };
+        const filesToUpload = Object.fromEntries(
+          PARTNER_DOCUMENT_FIELDS.map((field) => [field, files[field]])
+        );
 
         await partnerService.uploadPartnerDocuments(
           partnerId,
@@ -80,7 +79,7 @@ function DocumentUploadContent({
       }
       
       // Notify parent component that upload is complete
-      if (onUploadComplete) {
+      if (onUploadComplete && onSubmitResult !== false) {
         onUploadComplete();
       }
       
@@ -171,7 +170,7 @@ function DocumentUploadContent({
             variant="contained"
             color="primary"
             onClick={handleUpload}
-            disabled={!Object.values(files).some(file => file) || loading}
+            disabled={!PARTNER_DOCUMENT_FIELDS.every((field) => files[field]) || loading}
           >
             Upload Documents
           </Button>

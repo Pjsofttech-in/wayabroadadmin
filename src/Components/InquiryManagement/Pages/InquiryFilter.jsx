@@ -8,69 +8,53 @@ import PropTypes from 'prop-types';
 InquiryFilter.propTypes = {
   filters: PropTypes.object.isRequired,
   onChange: PropTypes.func.isRequired,
-  onFilterChange: PropTypes.func.isRequired,
   search: PropTypes.string,
   setSearch: PropTypes.func,
   role: PropTypes.string,
-  email: PropTypes.string,
   data: PropTypes.array,
-  continents: PropTypes.array,
   countries: PropTypes.array,
-  states: PropTypes.array,
   cities: PropTypes.array,
   universities: PropTypes.array,
   colleges: PropTypes.array,
   streams: PropTypes.array,
-  branches: PropTypes.array,
   courses: PropTypes.array,
-  statuses: PropTypes.array,
   years: PropTypes.array,
   applyForOptions: PropTypes.array,
   refreshTrigger: PropTypes.number,
-  onClearFilters: PropTypes.func,
   staffNames: PropTypes.array,
 };
 
 export default function InquiryFilter({
   filters,
   onChange,
-  onFilterChange,
   search = '',
   setSearch = () => {},
-  continents = [],
   countries = [],
-  states = [],
   cities = [],
   universities = [],
   colleges = [],
   streams = [],
-  branches = [],
   courses = [],
-  statuses = [],
   years = [],
   staffNames = [],
   applyForOptions = ["Certificate", "Diploma", "UG", "PG", "PHD", "Visa Application", "Passport", "Job Abroad"],
   role = '',
-  email = '',
   data = [],
   refreshTrigger = 0,
-  onClearFilters = () => {}
 }) {
   const [branchOptions, setBranchOptions] = useState([]);
   const [loadingBranches, setLoadingBranches] = useState(true);
   const [staffOptions, setStaffOptions] = useState([]);
   const [loadingStaff, setLoadingStaff] = useState(false);
   const [loadingCounts, setLoadingCounts] = useState(false);
-  const [inquiryCount, setInquiryCount] = useState(0);
   const [statusCounts, setStatusCounts] = useState({});
-  const [error, setError] = useState(null);
   
   const textFieldStyle = { width: '100%', background: '#fff' };
   
   // Status options configuration
   const statusOptions = [
-    { value: 'pending', label: 'Intrested', color: '#2f8062' },
-    { value: 'approved', label: 'Not Intrested', color: '#bd6262' },
+    { value: 'pending', label: 'Interested', color: '#2f8062' },
+    { value: 'approved', label: 'Not Interested', color: '#bd6262' },
     { value: 'connecting', label: 'Connecting', color: '#b77b38' },
     { value: 'ringing', label: 'Not Available', color: '#d6a600' },
     { value: 'callBack', label: 'Call Back', color: '#478d79' },
@@ -79,31 +63,6 @@ export default function InquiryFilter({
     { value: 'application', label: 'Application', color: '#a65c77' },
     { value: 'CNI', label: 'Cni', color: '#947a91' },
   ];
-
-  // Fetch total count from backend
-  const fetchTotalCount = async (branchCode) => {
-    try {
-      const params = {};
-      if (branchCode && branchCode !== 'All') {
-        params.branchCode = branchCode;
-      }
-      
-      const response = await axiosInstance.get('/dashboard/TotalCount', { params });
-      console.log('Total count response:', response.data);
-      
-      // Handle different response formats
-      const total = response.data?.total || 
-                   response.data?.totalCount || 
-                   response.data?.count ||
-                   Object.values(response.data || {})[0] ||
-                   0;
-      
-      return total;
-    } catch (error) {
-      console.error('Error fetching total count:', error);
-      return 0;
-    }
-  };
 
   // Fetch status-wise counts from backend
 const fetchStatusCounts = async (branchCode) => {
@@ -163,7 +122,6 @@ const fetchStatusCounts = async (branchCode) => {
   // Fetch counts from backend
   const fetchCounts = async (branchCode = null) => {
     setLoadingCounts(true);
-    setError(null);
     
     try {
       let branchCodeToUse = branchCode;
@@ -177,25 +135,17 @@ const fetchStatusCounts = async (branchCode) => {
         }
       }
       
-      // Fetch both total and status counts in parallel
-      const [total, statuses] = await Promise.all([
-        fetchTotalCount(branchCodeToUse),
-        fetchStatusCounts(branchCodeToUse)
-      ]);
-      
-      setInquiryCount(total);
+      const statuses = await fetchStatusCounts(branchCodeToUse);
       setStatusCounts(statuses);
       
     } catch (err) {
       console.error('Error fetching counts:', err);
-      setError('Failed to fetch counts');
       
       // Initialize empty counts on error
       const emptyCounts = {};
       statusOptions.forEach(option => {
         emptyCounts[option.value] = 0;
       });
-      setInquiryCount(0);
       setStatusCounts(emptyCounts);
     } finally {
       setLoadingCounts(false);
@@ -420,6 +370,7 @@ const fetchStaffOptions = async () => {
             onChange={e => onChange({ ...filters, branchCode: e.target.value || null })}
             size="small"
             style={textFieldStyle}
+            InputLabelProps={{ shrink: true }}
             disabled={loadingBranches}
             SelectProps={{
               displayEmpty: true,

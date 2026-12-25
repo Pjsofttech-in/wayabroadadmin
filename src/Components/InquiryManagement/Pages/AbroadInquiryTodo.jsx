@@ -1,16 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Box, Typography, Paper, List, ListItem, ListItemText, ListItemSecondaryAction,
-  IconButton, TextField, Button, Checkbox, Chip, Divider, Tooltip, FormControl,
-  InputLabel, Select, MenuItem, Dialog, DialogTitle, DialogContent, DialogActions
+  Alert, Box, Typography, Paper, List, ListItem, ListItemText, ListItemSecondaryAction,
+  IconButton, TextField, Button, Checkbox, Chip, Divider, FormControl,
+  InputLabel, Select, MenuItem
 } from '@mui/material';
 import {
   Add as AddIcon,
   Delete as DeleteIcon,
   Edit as EditIcon,
   Clear as ClearIcon,
-  Check as CheckIcon,
-  Close as CloseIcon,
   PriorityHigh as PriorityHighIcon,
   Flag as FlagIcon,
   LowPriority as LowPriorityIcon
@@ -23,32 +21,55 @@ const priorities = [
   { value: 'low', label: 'Low', color: 'info' },
 ];
 
-// Sample initial todos
-const initialTodos = [
-  { id: 1, text: 'Review new inquiries', completed: false, priority: 'high', dueDate: '2025-09-10' },
-  { id: 2, text: 'Follow up with pending applications', completed: false, priority: 'medium', dueDate: '2025-09-08' },
-  { id: 3, text: 'Update student records', completed: true, priority: 'low', dueDate: '2025-09-05' },
-];
+const TODO_STORAGE_KEY = 'abroadInquiryTodos';
+
+const loadSavedTodos = () => {
+  try {
+    const savedTodos = localStorage.getItem(TODO_STORAGE_KEY);
+    if (savedTodos === null) return { todos: [], error: '' };
+
+    const parsedTodos = JSON.parse(savedTodos);
+    if (!Array.isArray(parsedTodos) || parsedTodos.some((todo) =>
+      !todo || typeof todo !== 'object' || todo.id == null || typeof todo.text !== 'string'
+    )) {
+      return {
+        todos: [],
+        error: 'Saved tasks have an invalid format. They were left untouched; task editing is disabled to prevent data loss.'
+      };
+    }
+
+    return { todos: parsedTodos, error: '' };
+  } catch {
+    return {
+      todos: [],
+      error: 'Saved tasks could not be read. The stored data was left untouched; task editing is disabled to prevent data loss.'
+    };
+  }
+};
 
 const AbroadInquiryTodo = () => {
-  // State
-  const [todos, setTodos] = useState(() => {
-    const savedTodos = localStorage.getItem('abroadInquiryTodos');
-    return savedTodos ? JSON.parse(savedTodos) : initialTodos;
-  });
+  const [storedTasks] = useState(loadSavedTodos);
+  const [todos, setTodos] = useState(storedTasks.todos);
+  const [storageError, setStorageError] = useState(storedTasks.error);
   const [inputText, setInputText] = useState('');
   const [editingId, setEditingId] = useState(null);
   const [editText, setEditText] = useState('');
+  const [editPriority, setEditPriority] = useState('medium');
+  const [editDueDate, setEditDueDate] = useState('');
   const [priority, setPriority] = useState('medium');
   const [dueDate, setDueDate] = useState('');
   const [filter, setFilter] = useState('all');
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [todoToDelete, setTodoToDelete] = useState(null);
 
   // Save todos to localStorage
   useEffect(() => {
-    localStorage.setItem('abroadInquiryTodos', JSON.stringify(todos));
-  }, [todos]);
+    if (storageError) return;
+
+    try {
+      localStorage.setItem(TODO_STORAGE_KEY, JSON.stringify(todos));
+    } catch {
+      setStorageError('Tasks could not be saved to this browser. Changes may not persist.');
+    }
+  }, [todos, storageError]);
 
   // Filter todos
   const filteredTodos = todos.filter(todo => {
@@ -61,7 +82,7 @@ const AbroadInquiryTodo = () => {
 
   // Add new todo
   const addTodo = () => {
-    if (!inputText.trim()) return;
+    if (storageError || !inputText.trim()) return;
     
     const newTodo = {
       id: Date.now(),
@@ -72,7 +93,7 @@ const AbroadInquiryTodo = () => {
       createdAt: new Date().toISOString()
     };
 
-    setTodos([newTodo, ...todos]);
+    setTodos((currentTodos) => [newTodo, ...currentTodos]);
     setInputText('');
     setPriority('medium');
     setDueDate('');
@@ -80,7 +101,8 @@ const AbroadInquiryTodo = () => {
 
   // Toggle todo completion
   const toggleTodo = (id) => {
-    setTodos(todos.map(todo =>
+    if (storageError) return;
+    setTodos((currentTodos) => currentTodos.map((todo) =>
       todo.id === id ? { ...todo, completed: !todo.completed } : todo
     ));
   };
@@ -89,31 +111,36 @@ const AbroadInquiryTodo = () => {
   const startEditing = (todo) => {
     setEditingId(todo.id);
     setEditText(todo.text);
-    setPriority(todo.priority);
-    setDueDate(todo.dueDate || '');
+    setEditPriority(todo.priority || 'medium');
+    setEditDueDate(todo.dueDate || '');
   };
 
   // Save edit
   const saveEdit = (id) => {
-    if (!editText.trim()) return;
+    if (storageError || !editText.trim()) return;
     
-    setTodos(todos.map(todo =>
+    setTodos((currentTodos) => currentTodos.map(todo =>
       todo.id === id
-        ? { ...todo, text: editText, priority, dueDate: dueDate || null }
+        ? { ...todo, text: editText, priority: editPriority, dueDate: editDueDate || null }
         : todo
     ));
     
     setEditingId(null);
+    setEditText('');
   };
 
   // Delete todo
   const deleteTodo = (id) => {
-    setTodos(todos.filter(todo => todo.id !== id));
+    if (!storageError) {
+      setTodos((currentTodos) => currentTodos.filter((todo) => todo.id !== id));
+    }
   };
 
   // Clear completed
   const clearCompleted = () => {
-    setTodos(todos.filter(todo => !todo.completed));
+    if (!storageError) {
+      setTodos((currentTodos) => currentTodos.filter((todo) => !todo.completed));
+    }
   };
 
   // Get priority icon
@@ -148,6 +175,11 @@ const AbroadInquiryTodo = () => {
           <FlagIcon color="primary" sx={{ mr: 1, verticalAlign: 'middle' }} />
           To Do List
         </Typography>
+        {storageError && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {storageError}
+          </Alert>
+        )}
         
         {/* Add Todo Form */}
         <Box sx={{ display: 'flex', gap: 2, mb: 3 }}>
@@ -158,6 +190,7 @@ const AbroadInquiryTodo = () => {
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
             onKeyPress={(e) => e.key === 'Enter' && addTodo()}
+            disabled={Boolean(storageError)}
           />
           <FormControl sx={{ minWidth: 120 }}>
             <InputLabel>Priority</InputLabel>
@@ -165,6 +198,7 @@ const AbroadInquiryTodo = () => {
               value={priority}
               label="Priority"
               onChange={(e) => setPriority(e.target.value)}
+              disabled={Boolean(storageError)}
             >
               {priorities.map((p) => (
                 <MenuItem key={p.value} value={p.value}>
@@ -181,7 +215,7 @@ const AbroadInquiryTodo = () => {
             color="primary"
             startIcon={<AddIcon />}
             onClick={addTodo}
-            disabled={!inputText.trim()}
+            disabled={Boolean(storageError) || !inputText.trim()}
           >
             Add
           </Button>
@@ -211,7 +245,7 @@ const AbroadInquiryTodo = () => {
           <Button
             size="small"
             onClick={clearCompleted}
-            disabled={!todos.some(todo => todo.completed)}
+            disabled={Boolean(storageError) || !todos.some(todo => todo.completed)}
             startIcon={<ClearIcon />}
           >
             Clear Completed
@@ -220,6 +254,11 @@ const AbroadInquiryTodo = () => {
 
         {/* Todo List */}
         <List>
+          {filteredTodos.length === 0 && (
+            <ListItem>
+              <ListItemText primary={storageError ? 'Tasks are unavailable until the saved data can be read.' : 'No tasks yet.'} />
+            </ListItem>
+          )}
           {filteredTodos.map((todo) => (
             <React.Fragment key={todo.id}>
               <ListItem
@@ -233,39 +272,73 @@ const AbroadInquiryTodo = () => {
                   checked={todo.completed}
                   onChange={() => toggleTodo(todo.id)}
                   color="primary"
+                  disabled={Boolean(storageError)}
                 />
-                <ListItemText
-                  primary={
-                    <Typography
-                      variant="body1"
-                      sx={{
-                        textDecoration: todo.completed ? 'line-through' : 'none',
-                        color: todo.completed ? 'text.secondary' : 'text.primary',
-                      }}
-                    >
-                      {todo.text}
-                    </Typography>
-                  }
-                  secondary={
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
-                      {getPriorityIcon(todo.priority)}
-                      {todo.dueDate && (
-                        <Typography variant="caption" color="text.secondary">
-                          Due: {new Date(todo.dueDate).toLocaleDateString()}
+                {editingId === todo.id ? (
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexGrow: 1, flexWrap: 'wrap' }}>
+                    <TextField
+                      size="small"
+                      label="Task"
+                      value={editText}
+                      onChange={(e) => setEditText(e.target.value)}
+                    />
+                    <FormControl size="small" sx={{ minWidth: 120 }}>
+                      <InputLabel>Priority</InputLabel>
+                      <Select
+                        value={editPriority}
+                        label="Priority"
+                        onChange={(e) => setEditPriority(e.target.value)}
+                      >
+                        {priorities.map((p) => <MenuItem key={p.value} value={p.value}>{p.label}</MenuItem>)}
+                      </Select>
+                    </FormControl>
+                    <TextField
+                      size="small"
+                      type="date"
+                      label="Due date"
+                      value={editDueDate}
+                      onChange={(e) => setEditDueDate(e.target.value)}
+                      InputLabelProps={{ shrink: true }}
+                    />
+                    <Button size="small" onClick={() => saveEdit(todo.id)} disabled={!editText.trim()}>Save</Button>
+                    <Button size="small" onClick={() => setEditingId(null)}>Cancel</Button>
+                  </Box>
+                ) : (
+                  <>
+                    <ListItemText
+                      primary={
+                        <Typography
+                          variant="body1"
+                          sx={{
+                            textDecoration: todo.completed ? 'line-through' : 'none',
+                            color: todo.completed ? 'text.secondary' : 'text.primary',
+                          }}
+                        >
+                          {todo.text}
                         </Typography>
-                      )}
-                    </Box>
-                  }
-                  sx={{ ml: 1 }}
-                />
-                <ListItemSecondaryAction>
-                  <IconButton edge="end" onClick={() => startEditing(todo)}>
-                    <EditIcon />
-                  </IconButton>
-                  <IconButton edge="end" onClick={() => deleteTodo(todo.id)}>
-                    <DeleteIcon />
-                  </IconButton>
-                </ListItemSecondaryAction>
+                      }
+                      secondary={
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
+                          {getPriorityIcon(todo.priority)}
+                          {todo.dueDate && (
+                            <Typography variant="caption" color="text.secondary">
+                              Due: {new Date(todo.dueDate).toLocaleDateString()}
+                            </Typography>
+                          )}
+                        </Box>
+                      }
+                      sx={{ ml: 1 }}
+                    />
+                    <ListItemSecondaryAction>
+                      <IconButton edge="end" onClick={() => startEditing(todo)} disabled={Boolean(storageError)}>
+                        <EditIcon />
+                      </IconButton>
+                      <IconButton edge="end" onClick={() => deleteTodo(todo.id)} disabled={Boolean(storageError)}>
+                        <DeleteIcon />
+                      </IconButton>
+                    </ListItemSecondaryAction>
+                  </>
+                )}
               </ListItem>
               <Divider component="li" />
             </React.Fragment>

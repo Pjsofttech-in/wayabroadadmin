@@ -74,6 +74,58 @@ const initialState = {
   photo: null,
 };
 
+const createSelectOptions = (options, selectedValue, getValue, getLabel) => {
+  const normalizedOptions = (Array.isArray(options) ? options : [])
+    .map((option) => ({
+      ...option,
+      value: String(getValue(option) ?? ''),
+      label: String(getLabel(option) ?? getValue(option) ?? ''),
+    }))
+    .filter((option) => option.value !== '');
+  const selected = selectedValue == null ? '' : String(selectedValue);
+
+  if (
+    selected &&
+    !normalizedOptions.some((option) => option.value === selected)
+  ) {
+    normalizedOptions.unshift({ value: selected, label: selected });
+  }
+
+  return normalizedOptions;
+};
+
+const hasSelectOption = (options, selectedValue, getValue) =>
+  Array.isArray(options) &&
+  options.some((option) => String(getValue(option)) === String(selectedValue));
+
+const isValidLookupId = (value) =>
+  value !== null &&
+  value !== undefined &&
+  String(value).trim() !== '' &&
+  Number.isFinite(Number(value)) &&
+  Number(value) > 0;
+
+const formatDateForInput = (value) => {
+  if (!value) return '';
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) {
+    return value.slice(0, 10);
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
+};
+
+const INQUIRY_STATUS_OPTIONS = [
+  { value: 'pending', label: 'INTERESTED', color: 'green' },
+  { value: 'approved', label: 'NOT INTERESTED', color: 'red' },
+  { value: 'connecting', label: 'CONNECTING', color: 'orange' },
+  { value: 'ringing', label: 'RINGING / SWITCH OFF', color: 'gold' },
+  { value: 'callBack', label: 'CALL BACK', color: 'lightgreen' },
+  { value: 'office_visit', label: 'Office Visit', color: 'purple' },
+  { value: 'processing', label: 'PROCESSING', color: 'blue' },
+  { value: 'CNI', label: 'CNI', color: 'pink' },
+  { value: 'application', label: 'APPLICATION', color: 'maroon' },
+];
+
 export default function InquiryEdit({
   initialValues = {},
   onChange,
@@ -95,6 +147,7 @@ export default function InquiryEdit({
         editValues.collage = editValues.collegeName;
         delete editValues.collegeName;
       }
+      editValues.dob = formatDateForInput(editValues.dob);
       
       // Merge with initialState to ensure all fields are present
       return { ...initialState, ...editValues };
@@ -121,6 +174,7 @@ export default function InquiryEdit({
         cleanInitialValues.collage = cleanInitialValues.collegeName;
         delete cleanInitialValues.collegeName;
       }
+      cleanInitialValues.dob = formatDateForInput(cleanInitialValues.dob);
       
       // For edit mode, ensure we preserve the existing form state for dropdowns
       // This prevents overwriting with empty values when dependent data loads
@@ -148,7 +202,6 @@ export default function InquiryEdit({
   const [streamOptions, setStreamOptions] = useState([]);
   const [conductByOptions, setConductByOptions] = useState([]);
   const [staffOptions, setStaffOptions] = useState([]);
-  const [loadingStaff, setLoadingStaff] = useState(false);
   // Removed selectedStream state as it's not being used
   const email = sessionStorage.getItem("email");
   const role = sessionStorage.getItem("role");
@@ -174,8 +227,7 @@ export default function InquiryEdit({
           }
         });
         setContinentOptions(response.data || []);
-      } catch (error) {
-        console.error("Error fetching continents:", error);
+      } catch {
         AlertService.error("Failed to load continents");
       }
     };
@@ -188,13 +240,7 @@ export default function InquiryEdit({
     
     // Handle stream selection
     if (name === 'stream') {
-      const selected = streamOptions.find(s => String(s.id) === value);
-      
-      const updatedForm = {
-        ...form,
-        stream: selected ? value : ''
-      };
-      
+      const updatedForm = { ...form, stream: value };
       setForm(updatedForm);
       if (onChange && !isEditMode) onChange(updatedForm);
       return;
@@ -290,7 +336,6 @@ export default function InquiryEdit({
           branchCode: sessionStorage.getItem("branchCode") || "",
           continentId: continentId
         };
-        console.log("Fetching countries with params:", params);
         const res = await axiosInstance.get("/getAllCountries", { 
           params,
           paramsSerializer: params => {
@@ -299,10 +344,8 @@ export default function InquiryEdit({
               .join('&');
           }
         });
-        console.log("Countries API Response:", res.data);
         setCountryOptions(res.data || []);
-      } catch (error) {
-        console.error("Error fetching countries:", error);
+      } catch {
         AlertService.error("Failed to load countries");
       }
     };
@@ -314,13 +357,12 @@ export default function InquiryEdit({
     const fetchStates = async () => {
       if (!form.country || form.country === 'new') {
         setStateOptions([]);
-        setForm(prev => ({ ...prev, state: '' }));
+        if (!isEditMode) setForm(prev => ({ ...prev, state: '' }));
         return;
       }
       try {
         const countryId = Number(form.country);
         if (isNaN(countryId) || countryId <= 0) {
-          console.error('Invalid country ID:', form.country);
           setStateOptions([]);
           return;
         }
@@ -331,15 +373,7 @@ export default function InquiryEdit({
           branchCode: sessionStorage.getItem("branchCode") || "",
           countryId: countryId
         };
-        console.log("Fetching states with params:", params);
         const res = await axiosInstance.get("/getAllStates", { params });
-        console.log("States API Response:", res.data);
-        
-        // Log the first state object to see its structure
-        if (res.data && res.data.length > 0) {
-          console.log("First state object:", res.data[0]);
-          console.log("State object keys:", Object.keys(res.data[0]));
-        }
         
         // Transform the data to ensure consistent structure
         const states = res.data?.map(state => {
@@ -354,27 +388,25 @@ export default function InquiryEdit({
         }) || [];
         
         setStateOptions(states);
-      } catch (error) {
-        console.error("Error fetching states:", error);
+      } catch {
         AlertService.error("Failed to load states");
         setStateOptions([]);
       }
     };
     fetchStates();
-  }, [form.country]);
+  }, [form.country, isEditMode]);
 
   // Fetch cities based on selected state
   useEffect(() => {
     const fetchCities = async () => {
       if (!form.state || form.state === 'new') {
         setCityOptions([]);
-        setForm(prev => ({ ...prev, city: '' }));
+        if (!isEditMode) setForm(prev => ({ ...prev, city: '' }));
         return;
       }
       try {
         const stateId = Number(form.state);
         if (isNaN(stateId) || stateId <= 0) {
-          console.error('Invalid state ID:', form.state);
           setCityOptions([]);
           return;
         }
@@ -385,15 +417,7 @@ export default function InquiryEdit({
           branchCode: sessionStorage.getItem("branchCode") || "",
           stateId: stateId
         };
-        console.log("Fetching cities with params:", params);
         const res = await axiosInstance.get("/getAllCities", { params });
-        console.log("Cities API Response:", res.data);
-        
-        // Log the first city object to see its structure
-        if (res.data && res.data.length > 0) {
-          console.log("First city object:", res.data[0]);
-          console.log("City object keys:", Object.keys(res.data[0]));
-        }
         
         // Transform the data to ensure consistent structure
         const cities = res.data?.map(city => {
@@ -408,14 +432,13 @@ export default function InquiryEdit({
         }) || [];
         
         setCityOptions(cities);
-      } catch (error) {
-        console.error("Error fetching cities:", error);
+      } catch {
         AlertService.error("Failed to load cities");
         setCityOptions([]);
       }
     };
     fetchCities();
-  }, [form.state]);
+  }, [form.state, isEditMode]);
 
   // Fetch universities based on selected city
   useEffect(() => {
@@ -427,7 +450,6 @@ export default function InquiryEdit({
       try {
         const cityId = Number(form.city);
         if (isNaN(cityId) || cityId <= 0) {
-          console.error('Invalid city ID:', form.city);
           setUniversityOptions([]);
           return;
         }
@@ -440,8 +462,7 @@ export default function InquiryEdit({
         };
         const res = await axiosInstance.get("/getAllUniversities", { params });
         setUniversityOptions(res.data || []);
-      } catch (error) {
-        console.error("Error fetching universities:", error);
+      } catch {
         AlertService.error("Failed to load universities");
         setUniversityOptions([]);
       }
@@ -459,7 +480,6 @@ export default function InquiryEdit({
       try {
         const universityId = Number(form.university);
         if (isNaN(universityId) || universityId <= 0) {
-          console.error('Invalid university ID:', form.university);
           setCollegeOptions([]);
           return;
         }
@@ -472,8 +492,7 @@ export default function InquiryEdit({
         };
         const res = await axiosInstance.get("/getAllColleges", { params });
         setCollegeOptions(res.data || []);
-      } catch (error) {
-        console.error("Error fetching colleges:", error);
+      } catch {
         AlertService.error("Failed to load colleges");
       }
     };
@@ -487,10 +506,8 @@ export default function InquiryEdit({
     const fetchStreams = async () => {
       try {
         const streams = await getAllStreams();
-        console.log('Fetched streams:', streams);
         setStreamOptions(Array.isArray(streams) ? streams : []);
-      } catch (error) {
-        console.error("Error fetching streams:", error);
+      } catch {
         AlertService.error("Failed to load streams");
       }
     };
@@ -506,7 +523,6 @@ export default function InquiryEdit({
           s.name === initialValues.stream  // AbroadStream.name
         );
         if (foundStream) {
-          console.log('Converting stream name to ID:', initialValues.stream, '->', foundStream.id);
           setForm(prev => ({ ...prev, stream: String(foundStream.id) }));
         }
       }
@@ -518,10 +534,8 @@ export default function InquiryEdit({
     const fetchAllCourses = async () => {
       try {
         const courses = await getAllCourses();
-        console.log('Fetched courses:', courses);
         setCourseOptions(Array.isArray(courses) ? courses : []);
-      } catch (error) {
-        console.error("Error fetching courses:", error);
+      } catch {
         AlertService.error("Failed to load courses");
       }
     };
@@ -529,7 +543,6 @@ export default function InquiryEdit({
     const fetchConductByOptions = async () => {
       try {
         const conductByData = await getAllConductBy();
-        console.log('Fetched conduct by options:', conductByData);
         // Handle case where API returns an array of objects with conductBy property
         const options = Array.isArray(conductByData) 
           ? conductByData.map(item => ({
@@ -538,22 +551,19 @@ export default function InquiryEdit({
             })) 
           : [];
         setConductByOptions(options);
-      } catch (error) {
-        console.error("Error fetching conduct by options:", error);
+      } catch {
         AlertService.error("Failed to load conduct by options");
       }
     };
 
     const fetchStaffOptions = async () => {
-      setLoadingStaff(true);
+      if (role !== 'staff') {
+        setStaffOptions([]);
+        return;
+      }
+
       try {
-        // Get the branch code from session storage or use role-based logic
-        let branchCodeToUse;
-        if (role === 'superAdmin') {
-          branchCodeToUse = 'All'; // For super admin, we might want all staff
-        } else {
-          branchCodeToUse = sessionStorage.getItem('branchCode') || 'All';
-        }
+        const branchCodeToUse = sessionStorage.getItem('branchCode') || 'All';
 
         if (branchCodeToUse && branchCodeToUse !== 'All') {
           const staffList = await getAllStaff(branchCodeToUse);
@@ -561,70 +571,32 @@ export default function InquiryEdit({
             ? staffList.map((s) => ({
                 id: s.id,
                 name: s.staffName || s.name || s.fullName || "Unnamed",
-                email: s.staffName || s.email,
+                email: s.staffEmail || s.email || s.staffName,
                 branchCode: s.branchCode
               }))
             : [];
           setStaffOptions(options);
         } else {
-          // For super admin or when no specific branch, try to get all staff
-          // Since getAllStaff requires a branchCode, we'll use a fallback approach
           setStaffOptions([]);
         }
-      } catch (error) {
-        console.error('Error fetching staff options:', error);
+      } catch {
+        AlertService.error('Failed to load staff options');
         setStaffOptions([]);
-      } finally {
-        setLoadingStaff(false);
       }
     };
 
     fetchAllCourses();
     fetchConductByOptions();
     fetchStaffOptions();
-  }, []);
+  }, [role]);
 
   // Handle courseName conversion in edit mode
   useEffect(() => {
     if (isEditMode && initialValues.courseName && courseOptions.length > 0) {
       // Course should remain as name (not ID) for the dropdown
       // This is handled in the form state, no conversion needed
-      console.log('Course value in edit mode:', initialValues.courseName);
     }
   }, [isEditMode, initialValues.courseName, courseOptions]);
-
-  // Handle staffName conversion in edit mode
-  useEffect(() => {
-    if (isEditMode && initialValues.staffName && staffOptions.length > 0) {
-      // If staffName is an email, ensure it matches one of the staff options
-      if (initialValues.staffName.includes('@')) {
-        const foundStaff = staffOptions.find(staff => staff.email === initialValues.staffName);
-        if (foundStaff) {
-          // Email matches, keep it as is
-          setForm(prev => ({ ...prev, staffName: foundStaff.email }));
-        } else {
-          // Email doesn't match any staff, try to find by name
-          const foundByName = staffOptions.find(staff =>
-            staff.name && staff.name.toLowerCase() === initialValues.staffName.toLowerCase()
-          );
-          if (foundByName) {
-            setForm(prev => ({ ...prev, staffName: foundByName.email }));
-          } else {
-            // No match found, clear the field
-            setForm(prev => ({ ...prev, staffName: '' }));
-          }
-        }
-      } else {
-        // staffName is not an email, try to find by name
-        const foundStaff = staffOptions.find(staff =>
-          staff.name && staff.name.toLowerCase() === initialValues.staffName.toLowerCase()
-        );
-        if (foundStaff) {
-          setForm(prev => ({ ...prev, staffName: foundStaff.email }));
-        }
-      }
-    }
-  }, [isEditMode, initialValues.staffName, staffOptions]);
 
   // Additional useEffect to handle form updates when dependent options are loaded
   useEffect(() => {
@@ -657,7 +629,6 @@ export default function InquiryEdit({
       
       // Apply updates if any
       if (Object.keys(updates).length > 0) {
-        console.log('Applying additional form updates:', updates);
         setForm(prev => ({ ...prev, ...updates }));
       }
     }
@@ -694,7 +665,7 @@ export default function InquiryEdit({
         ...initialState,
         ...initialValues
       };
-      console.log('Setting initial form values:', updatedForm);
+      updatedForm.dob = formatDateForInput(updatedForm.dob);
       setForm(updatedForm);
       
       // If there's a stream in initialValues, handle it
@@ -742,7 +713,7 @@ export default function InquiryEdit({
               // If continent is a name, find its ID
               if (isNaN(Number(continentId))) {
                 continentId = findContinentIdByName(continentId);
-                if (continentId) {
+                if (isValidLookupId(continentId)) {
                   formUpdates.continent = continentId;
                 }
               }
@@ -754,7 +725,6 @@ export default function InquiryEdit({
                   branchCode: sessionStorage.getItem("branchCode") || "",
                   continentId: continentId
                 };
-                console.log('Fetching countries with params:', countryParams);
                 const countriesRes = await axiosInstance.get("/getAllCountries", { params: countryParams });
                 setCountryOptions(countriesRes.data || []);
 
@@ -765,7 +735,7 @@ export default function InquiryEdit({
                   // If country is a name, find its ID
                   if (isNaN(Number(countryId))) {
                     countryId = findIdByName(countriesRes.data, countryId);
-                    if (countryId) {
+                    if (isValidLookupId(countryId)) {
                       formUpdates.country = countryId;
                     }
                   }
@@ -777,7 +747,6 @@ export default function InquiryEdit({
                       branchCode: sessionStorage.getItem("branchCode") || "",
                       countryId: countryId
                     };
-                    console.log('Fetching states with params:', stateParams);
                     const statesRes = await axiosInstance.get("/getAllStates", { params: stateParams });
                     const states = statesRes.data?.map(s => ({
                       id: s.id || s.stateId,
@@ -792,7 +761,7 @@ export default function InquiryEdit({
                       // If state is a name, find its ID
                       if (isNaN(Number(stateId))) {
                         stateId = findIdByName(states, stateId);
-                        if (stateId) {
+                        if (isValidLookupId(stateId)) {
                           formUpdates.state = stateId;
                         }
                       }
@@ -804,7 +773,6 @@ export default function InquiryEdit({
                           branchCode: sessionStorage.getItem("branchCode") || "",
                           stateId: stateId
                         };
-                        console.log('Fetching cities with params:', cityParams);
                         const citiesRes = await axiosInstance.get("/getAllCities", { params: cityParams });
                         const cities = citiesRes.data?.map(c => ({
                           id: c.id || c.cityId,
@@ -819,7 +787,7 @@ export default function InquiryEdit({
                           // If city is a name, find its ID
                           if (isNaN(Number(cityId))) {
                             cityId = findIdByName(cities, cityId);
-                            if (cityId) {
+                            if (isValidLookupId(cityId)) {
                               formUpdates.city = cityId;
                             }
                           }
@@ -831,7 +799,6 @@ export default function InquiryEdit({
                               branchCode: sessionStorage.getItem("branchCode") || "",
                               cityId: cityId
                             };
-                            console.log('Fetching universities with params:', universityParams);
                             const universitiesRes = await axiosInstance.get("/getAllUniversities", { params: universityParams });
                             setUniversityOptions(universitiesRes.data || []);
 
@@ -842,7 +809,7 @@ export default function InquiryEdit({
                               // If university is a name, find its ID
                               if (isNaN(Number(universityId))) {
                                 universityId = findIdByName(universitiesRes.data, universityId);
-                                if (universityId) {
+                                if (isValidLookupId(universityId)) {
                                   formUpdates.university = universityId;
                                 }
                               }
@@ -854,7 +821,6 @@ export default function InquiryEdit({
                                   branchCode: sessionStorage.getItem("branchCode") || "",
                                   universityId: universityId
                                 };
-                                console.log('Fetching colleges with params:', collegeParams);
                                 const collegesRes = await axiosInstance.get("/getAllColleges", { params: collegeParams });
                                 setCollegeOptions(collegesRes.data || []);
 
@@ -883,15 +849,12 @@ export default function InquiryEdit({
 
             // Update the form with the found IDs
             if (Object.keys(formUpdates).length > 0) {
-              console.log('Updating form with IDs:', formUpdates);
               setForm(prev => {
                 const updatedForm = { ...prev, ...formUpdates };
-                console.log('Updated form state:', updatedForm);
                 return updatedForm;
               });
             }
-          } catch (error) {
-            console.error("Error loading dependent data:", error);
+          } catch {
             AlertService.error("Failed to load dependent data");
           }
         };
@@ -981,8 +944,6 @@ export default function InquiryEdit({
           }
         });
         
-        console.log('Submitting edit data with names:', cleanFormData);
-        console.log('Original form data (with IDs):', form);
         await onSubmit(cleanFormData);
         setLoading(false); // Reset loading state
         return; // Exit early as parent handles the rest
@@ -1158,8 +1119,7 @@ export default function InquiryEdit({
         universityId: ids.universityId,
         college: ids.collegeId,  // Correct spelling 'college'
         collegeId: ids.collegeId,  // Correct spelling 'college'
-        courseName: ids.courseId,
-        courseId: ids.courseId,
+        courseName,
         // Don't include stream in the IDs object as we're sending the name directly
         // Include the photo if it exists
         photo: form.photo,
@@ -1172,14 +1132,11 @@ export default function InquiryEdit({
       };
 
       // Log the final submission data for debugging
-      console.log('Final submission data:', JSON.stringify(submissionData, null, 2));
-
       // This block only runs for new inquiries (create mode)
       await createAbroadInquiry(submissionData, email, role);
       AlertService.success("Inquiry created successfully!");
       setForm(initialState);
     } catch (err) {
-      console.error("Error creating enquiry:", err);
       const errorMessage = err.response?.data?.message || err.message || "Failed to create inquiry";
       AlertService.error(errorMessage);
       setMsg(errorMessage);
@@ -1229,7 +1186,7 @@ export default function InquiryEdit({
           <TextField 
             label="Name" 
             name="name" 
-            value={form.name || ''} 
+            value={form.name ?? ''}
             onChange={handleChange} 
             fullWidth 
             margin="dense" 
@@ -1238,17 +1195,17 @@ export default function InquiryEdit({
           />
         </Grid>
         <Grid item xs={12} sm={2.4}>
-          <TextField label="Phone No" name="phone_no" value={form.phone_no || ''} onChange={handleChange} fullWidth margin="dense" required disabled={isLoading} />
+          <TextField label="Phone No" name="phone_no" value={form.phone_no ?? ''} onChange={handleChange} fullWidth margin="dense" required disabled={isLoading} />
         </Grid>
         <Grid item xs={12} sm={2.4}>
-          <TextField label="Email" name="email" value={form.email || ''} onChange={handleChange} fullWidth margin="dense" />
+          <TextField label="Email" name="email" value={form.email ?? ''} onChange={handleChange} fullWidth margin="dense" />
         </Grid>
        
         <Grid item xs={12} sm={2.4}>
           <TextField
             label="Status"
             name="status"
-            value={form.status || ''}
+            value={form.status ?? ''}
             onChange={handleChange}
             fullWidth
             margin="dense"
@@ -1336,16 +1293,26 @@ export default function InquiryEdit({
             >
               APPLICATION
             </MenuItem>
+            {form.status && !hasSelectOption(
+              INQUIRY_STATUS_OPTIONS,
+              form.status,
+              (option) => option.value
+            ) && <MenuItem value={String(form.status)}>{form.status}</MenuItem>}
              
           </TextField>
         </Grid>
 
         <Grid item xs={12} sm={2.4}>
-          <TextField label="Gender" name="gender" value={form.gender || ''} onChange={handleChange} fullWidth margin="normal" select>
+          <TextField label="Gender" name="gender" value={form.gender ?? ''} onChange={handleChange} fullWidth margin="normal" select>
             <MenuItem value="">Select</MenuItem>
-            <MenuItem value="Male">Male</MenuItem>
-            <MenuItem value="Female">Female</MenuItem>
-            <MenuItem value="Other">Other</MenuItem>
+            {createSelectOptions(
+              ['Male', 'Female', 'Other'],
+              form.gender,
+              (option) => option,
+              (option) => option
+            ).map((option) => (
+              <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
+            ))}
           </TextField>
         </Grid>
          <Grid item xs={12} sm={2.4}>
@@ -1356,24 +1323,30 @@ export default function InquiryEdit({
           <TextField
             label="Do you have Passport?"
             name="hasPassport"
-            value={form.hasPassport || ""}
+            value={form.hasPassport ?? ""}
             onChange={handleChange}
             fullWidth
             margin="normal"
             select
           >
             <MenuItem value="">Select</MenuItem>
-            <MenuItem value="Yes">Yes</MenuItem>
-            <MenuItem value="No">No</MenuItem>
+            {createSelectOptions(
+              ['Yes', 'No'],
+              form.hasPassport,
+              (option) => option,
+              (option) => option
+            ).map((option) => (
+              <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
+            ))}
           </TextField>
         </Grid>
 
-        {form.hasPassport === 'Yes' && (
+        {(form.hasPassport === 'Yes' || (isEditMode && form.passportNo != null && form.passportNo !== '')) && (
           <Grid item xs={12} sm={2.4}>
             <TextField
               label="Passport Number"
               name="passportNo"
-              value={form.passportNo || ""}
+              value={form.passportNo ?? ""}
               onChange={handleChange}
               fullWidth
               margin="normal"
@@ -1386,6 +1359,12 @@ export default function InquiryEdit({
             {["10th", "12th", "ITI", "Diploma", "BA", "B.Com", "B.Sc", "BBA", "BCA", "MA", "M.Com", "MSc", "PHD", "BE", "B.Tech", "M.Tech", "ME", "Other"].map((courseName) => (
               <MenuItem key={courseName} value={courseName}>{courseName}</MenuItem>
             ))}
+            {form.passoutCourse && ![
+              "10th", "12th", "ITI", "Diploma", "BA", "B.Com", "B.Sc", "BBA", "BCA",
+              "MA", "M.Com", "MSc", "PHD", "BE", "B.Tech", "M.Tech", "ME", "Other"
+            ].includes(form.passoutCourse) && (
+              <MenuItem value={String(form.passoutCourse)}>{form.passoutCourse}</MenuItem>
+            )}
           </TextField>
         </Grid>
         <Grid item xs={12} sm={2.4}>
@@ -1395,7 +1374,7 @@ export default function InquiryEdit({
           <TextField
             label="Passout Year"
             name="passoutYear"
-            value={form.passoutYear || ''}
+            value={form.passoutYear ?? ''}
             onChange={handleChange}
             fullWidth
             margin="normal"
@@ -1415,6 +1394,12 @@ export default function InquiryEdit({
                 {year}
               </MenuItem>
             ))}
+            {form.passoutYear && ![
+              "2019-2020", "2020-2021", "2021-2022", "2022-2023",
+              "2023-2024", "2024-2025", "2025-2026"
+            ].includes(form.passoutYear) && (
+              <MenuItem value={String(form.passoutYear)}>{form.passoutYear}</MenuItem>
+            )}
           </TextField>
         </Grid>
 
@@ -1424,24 +1409,30 @@ export default function InquiryEdit({
           <TextField
             label="Have GAP in Education?"
             name="gap"
-            value={form.gap || ""}
+            value={form.gap ?? ""}
             onChange={handleChange}
             fullWidth
             margin="normal"
             select
           >
             <MenuItem value="">Select</MenuItem>
-            <MenuItem value="Yes">Yes</MenuItem>
-            <MenuItem value="No">No</MenuItem>
+            {createSelectOptions(
+              ['Yes', 'No'],
+              form.gap,
+              (option) => option,
+              (option) => option
+            ).map((option) => (
+              <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
+            ))}
           </TextField>
         </Grid>
 
-        {form.gap === 'Yes' && (
+        {(form.gap === 'Yes' || (isEditMode && form.gapYear != null && form.gapYear !== '')) && (
           <Grid item xs={12} sm={2.4}>
             <TextField
               label="GAP Year"
               name="gapYear"
-              value={form.gapYear || ""}
+              value={form.gapYear ?? ""}
               onChange={handleChange}
               fullWidth
               margin="normal"
@@ -1453,17 +1444,23 @@ export default function InquiryEdit({
                   {year} {year > 1 ? 'years' : 'year'}
                 </MenuItem>
               ))}
+              {form.gapYear && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].includes(Number(form.gapYear)) && (
+                <MenuItem value={String(form.gapYear)}>{form.gapYear}</MenuItem>
+              )}
             </TextField>
           </Grid>
         )}
         <Grid item xs={12} sm={2.4}>
           <TextField label="Apply For" name="applyFor" value={form.applyFor} onChange={handleChange} fullWidth margin="normal" select required>
             <MenuItem value="">Select</MenuItem>
-            <MenuItem value="Certificate">Certificate</MenuItem>
-            <MenuItem value="Diploma">Diploma</MenuItem>
-            <MenuItem value="UG">UG</MenuItem>
-            <MenuItem value="PG">PG</MenuItem>
-            <MenuItem value="PHD">PHD</MenuItem>
+            {createSelectOptions(
+              ['Certificate', 'Diploma', 'UG', 'PG', 'PHD'],
+              form.applyFor,
+              (option) => option,
+              (option) => option
+            ).map((option) => (
+              <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
+            ))}
           </TextField>
         </Grid>
         <Grid item xs={12} sm={2.4}>
@@ -1477,9 +1474,14 @@ export default function InquiryEdit({
             select
           >
             <MenuItem value="">Select</MenuItem>
-            {continentOptions.map((c) => (
-              <MenuItem key={c.id} value={String(c.id)}>
-                {c.continentname || c.name}
+            {createSelectOptions(
+              continentOptions,
+              form.continent,
+              (option) => option.id,
+              (option) => option.continentname || option.name
+            ).map((option) => (
+              <MenuItem key={option.value} value={option.value}>
+                {option.label}
               </MenuItem>
             ))}
           </TextField>
@@ -1495,9 +1497,14 @@ export default function InquiryEdit({
             select
           >
             <MenuItem value="">Select</MenuItem>
-            {countryOptions.map((c) => (
-              <MenuItem key={c.id} value={String(c.id)}>
-                {c.country || c.countryname || c.name}
+            {createSelectOptions(
+              countryOptions,
+              form.country,
+              (option) => option.id || option.countryId,
+              (option) => option.country || option.countryname || option.name
+            ).map((option) => (
+              <MenuItem key={option.value} value={option.value}>
+                {option.label}
               </MenuItem>
             ))}
           </TextField>
@@ -1514,9 +1521,14 @@ export default function InquiryEdit({
             required
           >
             <MenuItem value="">Select</MenuItem>
-            {stateOptions.map((state) => (
-              <MenuItem key={state.id} value={state.id}>
-                {state.name}
+            {createSelectOptions(
+              stateOptions,
+              form.state,
+              (option) => option.id || option.stateId,
+              (option) => option.name || option.state || option.stateName
+            ).map((option) => (
+              <MenuItem key={option.value} value={option.value}>
+                {option.label}
               </MenuItem>
             ))}
           </TextField>
@@ -1533,9 +1545,14 @@ export default function InquiryEdit({
             required
           >
             <MenuItem value="">Select</MenuItem>
-            {cityOptions.map((city) => (
-              <MenuItem key={city.id} value={city.id}>
-                {city.name}
+            {createSelectOptions(
+              cityOptions,
+              form.city,
+              (option) => option.id || option.cityId,
+              (option) => option.name || option.city || option.cityName
+            ).map((option) => (
+              <MenuItem key={option.value} value={option.value}>
+                {option.label}
               </MenuItem>
             ))}
           </TextField>
@@ -1551,9 +1568,14 @@ export default function InquiryEdit({
             select
           >
             <MenuItem value="">Select</MenuItem>
-            {universityOptions.map((u) => (
-              <MenuItem key={u.id} value={String(u.id)}>
-                {u.universityName || u.university || u.name}
+            {createSelectOptions(
+              universityOptions,
+              form.university,
+              (option) => option.id || option.universityId,
+              (option) => option.universityName || option.university || option.name
+            ).map((option) => (
+              <MenuItem key={option.value} value={option.value}>
+                {option.label}
               </MenuItem>
             ))}
           </TextField>
@@ -1570,9 +1592,14 @@ export default function InquiryEdit({
             required
           >
             <MenuItem value="">Select College</MenuItem>
-            {collegeOptions.map((college) => (
-              <MenuItem key={college.id} value={college.id}>
-                {college.collegeName || college.name}
+            {createSelectOptions(
+              collegeOptions,
+              form.collage,
+              (option) => option.id || option.collegeId,
+              (option) => option.collegeName || option.name
+            ).map((option) => (
+              <MenuItem key={option.value} value={option.value}>
+                {option.label}
               </MenuItem>
             ))}
           </TextField>
@@ -1582,7 +1609,7 @@ export default function InquiryEdit({
           <TextField
             label="Stream"
             name="stream"
-            value={form.stream || ''}
+            value={form.stream ?? ''}
             onChange={handleChange}
             fullWidth
             margin="normal"
@@ -1592,9 +1619,14 @@ export default function InquiryEdit({
             // helperText={!form.stream ? 'Stream is required' : ''}
           >
             <MenuItem value="">Select</MenuItem>
-            {streamOptions.map((stream) => (
-              <MenuItem key={stream.id} value={String(stream.id)}>
-                {stream.stream || stream.name}
+            {createSelectOptions(
+              streamOptions,
+              form.stream,
+              (option) => option.id || option.streamId,
+              (option) => option.stream || option.streamName || option.name
+            ).map((option) => (
+              <MenuItem key={option.value} value={option.value}>
+                {option.label}
               </MenuItem>
             ))}
           </TextField>
@@ -1610,60 +1642,115 @@ export default function InquiryEdit({
             select
           >
             <MenuItem value="">Select</MenuItem>
-            {courseOptions.map((courseName) => (
-              <MenuItem key={courseName.id} value={courseName.courseName}>
-                {courseName.courseName || courseName.name || 'Unnamed Course'}
+            {createSelectOptions(
+              courseOptions,
+              form.courseName,
+              (option) => option.courseName || option.name,
+              (option) => option.courseName || option.name || 'Unnamed Course'
+            ).map((option) => (
+              <MenuItem key={option.value} value={option.value}>
+                {option.label}
               </MenuItem>
             ))}
           </TextField>
         </Grid>
+        {isEditMode && form.course != null && (
+          <Grid item xs={12} sm={2.4}>
+            <TextField
+              label="Course"
+              name="course"
+              value={form.course ?? ''}
+              onChange={handleChange}
+              fullWidth
+              margin="normal"
+            />
+          </Grid>
+        )}
+        {isEditMode ? (
+          <Grid item xs={12} sm={4.8}>
+            <TextField
+              label="Address"
+              name="address"
+              value={form.address ?? ''}
+              onChange={handleChange}
+              fullWidth
+              margin="normal"
+              multiline
+            />
+          </Grid>
+        ) : (
+          <>
+            <Grid item xs={12} sm={2.4}>
+              <TextField label="House/Flat No." name="houseNo" value={form.houseNo ?? ""} onChange={handleChange} fullWidth margin="normal" required />
+            </Grid>
+            <Grid item xs={12} sm={2.4}>
+              <TextField label="Street Name" name="street" value={form.street ?? ""} onChange={handleChange} fullWidth margin="normal" required />
+            </Grid>
+          </>
+        )}
         <Grid item xs={12} sm={2.4}>
-          <TextField label="House/Flat No." name="houseNo" value={form.houseNo || ""} onChange={handleChange} fullWidth margin="normal" required />
-        </Grid>
-        <Grid item xs={12} sm={2.4}>
-          <TextField label="Street Name" name="street" value={form.street || ""} onChange={handleChange} fullWidth margin="normal" required />
-        </Grid>
-        <Grid item xs={12} sm={2.4}>
-          <TextField label="Landmark" name="landmark" value={form.landmark || ""} onChange={handleChange} fullWidth margin="normal" />
+          <TextField label="Landmark" name="landmark" value={form.landmark ?? ""} onChange={handleChange} fullWidth margin="normal" />
         </Grid>
 
         <Grid item xs={12} sm={2.4}>
-          <TextField label="Pincode" name="pincode" value={form.pincode || ""} onChange={handleChange} fullWidth margin="normal" required />
+          <TextField label="Pincode" name="pincode" value={form.pincode ?? ""} onChange={handleChange} fullWidth margin="normal" required />
         </Grid>
+        {isEditMode && (
+          <>
+            <Grid item xs={12} sm={2.4}>
+              <TextField label="District" name="district" value={form.district ?? ''} onChange={handleChange} fullWidth margin="normal" />
+            </Grid>
+            <Grid item xs={12} sm={2.4}>
+              <TextField label="Entrance Exam" name="entranceExam" value={form.entranceExam ?? ''} onChange={handleChange} fullWidth margin="normal" />
+            </Grid>
+            <Grid item xs={12} sm={2.4}>
+              <TextField label="Exam Score" name="score" value={form.score ?? ''} onChange={handleChange} fullWidth margin="normal" />
+            </Grid>
+          </>
+        )}
        {/* Last Row - Occupation, Income, Upload & Submit */}
         <Grid item xs={12} sm={2.4}>
-          <TextField label="Father's Occupation" name="fathersOccupation" value={form.fathersOccupation || ""} onChange={handleChange} fullWidth margin="normal" />
+          <TextField label="Father's Occupation" name="fathersOccupation" value={form.fathersOccupation ?? ""} onChange={handleChange} fullWidth margin="normal" />
         </Grid>
         <Grid item xs={12} sm={2.4}>
-          <TextField label="Father's Income" name="fathersIncome" value={form.fathersIncome || ""} onChange={handleChange} fullWidth margin="normal" type="number" />
+          <TextField label="Father's Income" name="fathersIncome" value={form.fathersIncome ?? ""} onChange={handleChange} fullWidth margin="normal" type="number" />
         </Grid>
         <Grid item xs={12} sm={2.4}>
-          <TextField label="Father's Phone Number" name="fatherNumber" value={form.fatherNumber || ""} onChange={handleChange} fullWidth margin="normal" />
+          <TextField label="Father's Phone Number" name="fatherNumber" value={form.fatherNumber ?? ""} onChange={handleChange} fullWidth margin="normal" />
         </Grid>
         {/* ITR Fields */}
         <Grid item xs={12} sm={2.4}>
           <TextField
             label="Father's ITR"
             name="fatherITR"
-            value={form.fatherITR || ""}
+            value={form.fatherITR ?? ""}
             onChange={handleChange}
             fullWidth
             margin="normal"
             select
           >
             <MenuItem value="">Select</MenuItem>
-            <MenuItem value="Yes">Yes</MenuItem>
-            <MenuItem value="No">No</MenuItem>
+            {createSelectOptions(
+              ['Yes', 'No'],
+              form.fatherITR,
+              (option) => option,
+              (option) => option
+            ).map((option) => (
+              <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
+            ))}
           </TextField>
         </Grid>
 
-        {form.fatherITR === 'Yes' && (
+        {(form.fatherITR === 'Yes' || (isEditMode && (
+          (form.amountITR != null && form.amountITR !== '') ||
+          (form.yearITR != null && form.yearITR !== '')
+        ))) && (
           <>
             <Grid item xs={12} sm={2.4}>
               <TextField
                 label="ITR Amount"
                 name="amountITR"
-                value={form.amountITR || ""}
+                value={form.amountITR ?? ""}
                 onChange={handleChange}
                 fullWidth
                 margin="normal"
@@ -1674,17 +1761,20 @@ export default function InquiryEdit({
               <TextField
                 label="ITR Year"
                 name="yearITR"
-                value={form.yearITR || ""}
+                value={form.yearITR ?? ""}
                 onChange={handleChange}
                 fullWidth
                 margin="normal"
                 select
               >
                 <MenuItem value="">Select</MenuItem>
-                {[1, 2, 3, 4].map((year) => (
-                  <MenuItem key={year} value={year}>
-                    {year}
-                  </MenuItem>
+                {createSelectOptions(
+                  [1, 2, 3, 4],
+                  form.yearITR,
+                  (option) => option,
+                  (option) => option
+                ).map((option) => (
+                  <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
                 ))}
               </TextField>
             </Grid>
@@ -1705,18 +1795,26 @@ export default function InquiryEdit({
             select
           >
             <MenuItem value="">Select</MenuItem>
-            <MenuItem value="Yes">Yes</MenuItem>
-            <MenuItem value="No">No</MenuItem>
-            <MenuItem value="Maybe">Maybe</MenuItem>
+            {createSelectOptions(
+              ['Yes', 'No', 'Maybe'],
+              form.loanRequirement,
+              (option) => option,
+              (option) => option
+            ).map((option) => (
+              <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
+            ))}
           </TextField>
         </Grid>      
-        {form.loanRequirement === 'Yes' && (
+        {(form.loanRequirement === 'Yes' || (isEditMode && (
+          (form.amount != null && form.amount !== '') ||
+          (form.year != null && form.year !== '')
+        ))) && (
           <>
             <Grid item xs={12} sm={2.4}>
               <TextField 
                 label="Loan Amount" 
                 name="amount" 
-                value={form.amount || ""} 
+                value={form.amount ?? ""}
                 onChange={handleChange} 
                 fullWidth 
                 margin="normal" 
@@ -1729,7 +1827,7 @@ export default function InquiryEdit({
               <TextField
                 label="Loan Year"
                 name="year"
-                value={form.year || ""}
+                value={form.year ?? ""}
                 onChange={handleChange}
                 fullWidth
                 margin="normal"
@@ -1737,10 +1835,13 @@ export default function InquiryEdit({
                 select
               >
                 {/* Dropdown options */}
-                {[1, 2, 3, 4, 5, 6].map((yearOption) => (
-                  <MenuItem key={yearOption} value={yearOption}>
-                    {yearOption}
-                  </MenuItem>
+                {createSelectOptions(
+                  [1, 2, 3, 4, 5, 6],
+                  form.year,
+                  (option) => option,
+                  (option) => option
+                ).map((option) => (
+                  <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
                 ))}
               </TextField>
             </Grid>
@@ -1751,63 +1852,76 @@ export default function InquiryEdit({
         <Grid item xs={12} sm={2.4}>
           <TextField label="Source" name="source" value={form.source} onChange={handleChange} fullWidth margin="normal" select required>
             <MenuItem value="">Select</MenuItem>
-            <MenuItem value="Walk-In">Walk-In</MenuItem>
-            <MenuItem value="Call">Call</MenuItem>
-            <MenuItem value="WhatsApp">WhatsApp</MenuItem>
-            <MenuItem value="Instagram">Instagram</MenuItem>
-            <MenuItem value="TV Ads">TV Ads</MenuItem>
-            <MenuItem value="NewsPaper">NewsPaper</MenuItem>
-            <MenuItem value="Facebook">Facebook</MenuItem>
-            <MenuItem value="Youtube">Youtube</MenuItem>
+            {createSelectOptions(
+              ['Walk-In', 'Call', 'WhatsApp', 'Instagram', 'TV Ads', 'NewsPaper', 'Facebook', 'Youtube'],
+              form.source,
+              (option) => option,
+              (option) => option
+            ).map((option) => (
+              <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
+            ))}
           </TextField>
         </Grid> 
-        {/* <Grid item xs={12} sm={2.4}>
+        {isEditMode && (
+        <Grid item xs={12} sm={2.4}>
           <TextField
             label="Conducted By"
             name="conductBy"
-            value={form.conductBy}
+            value={form.conductBy ?? ''}
             onChange={handleChange}
             fullWidth
             margin="normal"
             select
-            required
           >
             <MenuItem value="">Select</MenuItem>
-            {conductByOptions.map((item) => (
-              <MenuItem key={item.id} value={item.name}>
-                {item.name}
-              </MenuItem>
-            ))}
-          </TextField>
-        </Grid> */}
-        <Grid item xs={12} sm={2.4}>
-          <TextField
-            label="Staff"
-            name="staffName"
-            value={form.staffName || ''}
-            onChange={handleChange}
-            fullWidth
-            margin="normal"
-            select
-            SelectProps={{
-              displayEmpty: true,
-              renderValue: (selected) => {
-                if (!selected) return 'Select Staff';
-                const staff = staffOptions.find(s => s.email === selected);
-                return staff ? staff.name : selected;
-              }
-            }}
-          >
-            <MenuItem value="">
-              <em>Select Staff</em>
-            </MenuItem>
-            {staffOptions.map((staff) => (
-              <MenuItem key={staff.id || staff.email} value={staff.email}>
-                {staff.name}
+            {createSelectOptions(
+              conductByOptions,
+              form.conductBy,
+              (option) => option.name || option.conductBy,
+              (option) => option.name || option.conductBy
+            ).map((option) => (
+              <MenuItem key={option.value} value={option.value}>
+                {option.label}
               </MenuItem>
             ))}
           </TextField>
         </Grid>
+        )}
+        {role === 'staff' && (
+          <Grid item xs={12} sm={2.4}>
+            <TextField
+              label="Staff"
+              name="staffName"
+              value={form.staffName ?? ''}
+              onChange={handleChange}
+              fullWidth
+              margin="normal"
+              select
+              SelectProps={{
+                displayEmpty: true,
+                renderValue: (selected) => {
+                  if (!selected) return 'Select Staff';
+                  const staff = staffOptions.find(s => s.email === selected);
+                  return staff ? staff.name : selected;
+                }
+              }}
+            >
+              <MenuItem value="">
+                <em>Select Staff</em>
+              </MenuItem>
+              {createSelectOptions(
+                staffOptions,
+                form.staffName,
+                (staff) => staff.email || staff.name,
+                (staff) => staff.name || staff.email
+              ).map((option) => (
+                <MenuItem key={option.value} value={option.value}>
+                  {option.label}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Grid>
+        )}
         <Grid item xs={12} sm={2.4}>
           <TextField label="Remarks" name="remark" value={form.remark} onChange={handleChange} fullWidth margin="normal" />
         </Grid>
@@ -1821,7 +1935,34 @@ export default function InquiryEdit({
               </Button>
             </Grid>
             <Grid item xs={12}>
-              {form.photo && <Typography variant="body2" sx={{ mt: 1, ...commonFont }}>{form.photo.name}</Typography>}
+              {typeof File !== 'undefined' && form.photo instanceof File && (
+                <Typography variant="body2" sx={{ mt: 1, ...commonFont }}>
+                  {form.photo.name}
+                </Typography>
+              )}
+              {isEditMode && (form.photoUrl || typeof form.photo === 'string') && (
+                <Typography variant="body2" sx={{ mt: 1, ...commonFont }}>
+                  <a href={form.photoUrl || form.photo} target="_blank" rel="noopener noreferrer">View current photo</a>
+                </Typography>
+              )}
+              {isEditMode && form.document1 && (
+                <Typography variant="body2" sx={{ mt: 1, ...commonFont }}>
+                  <a href={form.document1} target="_blank" rel="noopener noreferrer">View document 1</a>
+                </Typography>
+              )}
+              {isEditMode && form.document2 && (
+                <Typography variant="body2" sx={{ mt: 1, ...commonFont }}>
+                  <a href={form.document2} target="_blank" rel="noopener noreferrer">View document 2</a>
+                </Typography>
+              )}
+              {isEditMode && (
+                <Typography variant="caption" component="div" sx={{ mt: 1, ...commonFont }}>
+                  {form.enquiry_date && <>Inquiry date: {String(form.enquiry_date).slice(0, 10)}<br /></>}
+                  {form.createdByEmail && <>Created by: {form.createdByEmail}<br /></>}
+                  {form.role && <>Role: {form.role}<br /></>}
+                  {form.branchCode && <>Branch: {form.branchCode}</>}
+                </Typography>
+              )}
               <Button type="submit" variant="contained" color="primary" disabled={loading} fullWidth sx={{ mt: 1, fontFamily: "Poppins", borderRadius: 2 }}>
                 {loading ? "Submitting..." : "Submit"}
               </Button>

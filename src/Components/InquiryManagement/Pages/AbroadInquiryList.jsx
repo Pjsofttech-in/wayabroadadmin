@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Table, message, Modal, Form, Button, List, Typography } from "antd";
-import { DownloadOutlined, FilePdfOutlined, FileWordOutlined, FileImageOutlined, FileOutlined } from '@ant-design/icons';
+import { Table, message, Form } from "antd";
 import { getAllEnquiries, deleteEnquiry, updateEnquiry } from "./AbroadInquiryService";
 import { getBranchCodeNameMap } from "../../AllLogin/LoginService";
 import InquiryDetailsModal from "./InquiryDetailsModal";
@@ -10,30 +9,9 @@ import { InquiryInfoDailog } from "./InquiryInfoDailog";
 import "../../Common/Design.css";
 import "./InquiryManagementFont.css";
 
-const { Text } = Typography;
-
-const getFileIcon = (fileName) => {
-  const extension = fileName.split('.').pop().toLowerCase();
-  switch(extension) {
-    case 'pdf':
-      return <FilePdfOutlined style={{ color: '#ff4d4f', fontSize: '20px' }} />;
-    case 'doc':
-    case 'docx':
-      return <FileWordOutlined style={{ color: '#1890ff', fontSize: '20px' }} />;
-    case 'jpg':
-    case 'jpeg':
-    case 'png':
-      return <FileImageOutlined style={{ color: '#52c41a', fontSize: '20px' }} />;
-    default:
-      return <FileOutlined style={{ fontSize: '20px' }} />;
-  }
-};
-
 export default function AbroadInquiryList() {
   const [allFilteredData, setAllFilteredData] = useState([]);
-  const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [loadingBranches, setLoadingBranches] = useState(false);
   const [detailsModalVisible, setDetailsModalVisible] = useState(false);
   const [selectedInquiry, setSelectedInquiry] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -61,7 +39,6 @@ export default function AbroadInquiryList() {
     status: null
   });
   
-  const [filteredData, setFilteredData] = useState([]);
   const [search, setSearch] = useState('');
   const [showEditModal, setShowEditModal] = useState(false);
   const [staffOptions, setStaffOptions] = useState([]);
@@ -107,8 +84,7 @@ export default function AbroadInquiryList() {
           setStaffOptions([]);
         }
       }
-    } catch (error) {
-      console.error('Error fetching staff options:', error);
+    } catch {
       setStaffOptions([]);
     } finally {
       setLoadingStaff(false);
@@ -153,25 +129,6 @@ export default function AbroadInquiryList() {
     setPagination((previous) => ({ ...previous, current: nextPagination.current, pageSize: nextPagination.pageSize }));
   };
 
-  const handleClearFilters = () => {
-    setFilters((previous) => ({
-      country: null,
-      city: null,
-      university: null,
-      college: null,
-      stream: null,
-      branchCode: previous.branchCode,
-      course: null,
-      hasPassport: null,
-      year: null,
-      applyFor: null,
-      staffName: null,
-      status: null
-    }));
-    setSearch('');
-    setPagination((previous) => ({ ...previous, current: 1 }));
-  };
-
   const fetchInquiries = async () => {
     setLoading(true);
     try {
@@ -191,13 +148,11 @@ export default function AbroadInquiryList() {
           normalize(item.email) === normalize(email));
       }
       setAllFilteredData(records);
-      setData(records);
       if (!Array.isArray(result) && Array.isArray(result?.content) &&
           Number(result.totalElements) > records.length) {
         console.warn('Inquiry API returned a partial page. Client-side filters and totals cover only returned records.');
       }
-    } catch (error) {
-      console.error('Error fetching inquiries:', error);
+    } catch {
       message.error('Failed to fetch inquiries');
       setAllFilteredData([]);
     } finally {
@@ -217,7 +172,6 @@ export default function AbroadInquiryList() {
 
   useEffect(() => {
     const fetchBranches = async () => {
-      setLoadingBranches(true);
       try {
         const token = sessionStorage.getItem("authToken");
         if (!token) {
@@ -235,13 +189,11 @@ export default function AbroadInquiryList() {
           setBranches(branchList);
         }
       } catch (error) {
-        console.error('Error fetching branches:', error);
+        console.error('Failed to fetch branch data');
         // Don't show error message if it's just a missing token
-        if (!error.message.includes('token')) {
+        if (!error.message?.includes('token')) {
           message.error('Failed to load branch data');
         }
-      } finally {
-        setLoadingBranches(false);
       }
     };
 
@@ -269,56 +221,25 @@ export default function AbroadInquiryList() {
     setIsEditing(false);
   };
 
-  const showDocumentsModal = (documents) => {
-    // Convert document URLs to proper format for display
-    const formattedDocuments = documents.map((doc, index) => ({
-      url: doc,
-      name: doc ? doc.split('/').pop() : `Document ${index + 1}`,
-      type: doc ? doc.split('.').pop().toLowerCase() : 'unknown'
-    }));
-    setCurrentDocuments(formattedDocuments);
-    setDocumentsModalVisible(true);
-  };
-
-  const handleDownload = (url) => {
-    if (url) {
-    window.open(url, '_blank');
-    }
-  };
-
   const handleDetailsUpdate = async (values) => {
-    try {
-      const role = sessionStorage.getItem("role");
-      const email = sessionStorage.getItem("email");
-      
-      // Update in the backend
-      const updatedInquiry = await updateEnquiry(selectedInquiry.id, values, null, role, email);
-      
-      // Update the UI state
-      setData(prev =>
-        prev.map(item =>
-          item.id === selectedInquiry.id ? { ...item, ...values } : item
-        )
-      );
-      
-      setAllFilteredData(prev =>
-        prev.map(item =>
-          item.id === selectedInquiry.id ? { ...item, ...values } : item
-        )
-      );
-      
-      setCountRefresh((v) => v + 1);
-      message.success("Enquiry updated");
-      setDetailsModalVisible(false);
-      setSelectedInquiry(prev => ({
-        ...prev,
-        ...values
-      }));
-      setIsEditing(false);
-    } catch (error) {
-      console.error('Error updating enquiry:', error);
-      message.error("Update failed");
-    }
+    const role = sessionStorage.getItem("role");
+    const email = sessionStorage.getItem("email");
+
+    await updateEnquiry(selectedInquiry.id, values, null, role, email);
+
+    setAllFilteredData(prev =>
+      prev.map(item =>
+        item.id === selectedInquiry.id ? { ...item, ...values } : item
+      )
+    );
+
+    setCountRefresh((v) => v + 1);
+    setDetailsModalVisible(false);
+    setSelectedInquiry(prev => ({
+      ...prev,
+      ...values
+    }));
+    setIsEditing(false);
   };
 
   const handleDetailsDelete = async () => {
@@ -337,52 +258,15 @@ export default function AbroadInquiryList() {
     }
   };
 
-  // Update status in the table when changed from follow-up modal
-  const handleStatusChange = async (newStatus) => {
+  // Follow-up saves the status; keep the local inquiry views in sync without another write.
+  const handleStatusChange = (newStatus) => {
     if (!selectedInquiry) return;
-    
-    try {
-      const role = sessionStorage.getItem("role");
-      const email = sessionStorage.getItem("email");
-      
-      // Ensure the status is in the correct format (lowercase, no spaces)
-      const formattedStatus = newStatus.toLowerCase().replace(/\s+/g, '_');
-      
-      // Update the status in the backend
-      await updateEnquiry(selectedInquiry.id, { status: formattedStatus }, null, role, email);
-      
-      // Create an updated inquiry object with the new status
-      const updatedInquiry = {
-        ...selectedInquiry,
-        status: formattedStatus
-      };
-      
-      // Update the UI state
-      setData(prev =>
-        prev.map(item =>
-          item.id === selectedInquiry.id ? updatedInquiry : item
-        )
-      );
-      
-      setAllFilteredData(prev =>
-        prev.map(item =>
-          item.id === selectedInquiry.id ? updatedInquiry : item
-        )
-      );
-      
-      // Update the selectedInquiry to reflect the change
-      setSelectedInquiry(updatedInquiry);
-      
-      setCountRefresh((v) => v + 1);
-      message.success('Status updated successfully');
-    } catch (error) {
-      console.error('Error updating status:', error);
-      message.error('Failed to update status');
-    }
+    const updatedInquiry = { ...selectedInquiry, status: newStatus };
+    setAllFilteredData((previous) => previous.map((item) =>
+      item.id === selectedInquiry.id ? updatedInquiry : item
+    ));
+    setSelectedInquiry(updatedInquiry);
   };
-
-  const [documentsModalVisible, setDocumentsModalVisible] = useState(false);
-  const [currentDocuments, setCurrentDocuments] = useState([]);
 
   // Helper function to get unique values from an array of objects by key
   const getUnique = (data, key) => {
@@ -609,23 +493,6 @@ export default function AbroadInquiryList() {
     }
   ];
 
-  // Log pagination state
-  useEffect(() => {
-    console.log('Pagination state:', {
-      current: pagination.current,
-      pageSize: pagination.pageSize,
-      total: pagination.total
-    });
-  }, [pagination]);
-
-  // Check if any filters are active
-  const isFilterActive = Object.values(filters).some(filter => 
-    filter !== null && filter !== undefined && filter !== ''
-  );
-
-  // Get the count of filtered records
-  const filteredCount = matchingData.length;
-
   return (
     <div className="inquiry-management-page" style={{ paddingTop: 'clamp(12px, 1.25vw, 20px)' }}>
       <InquiryFilter
@@ -745,6 +612,7 @@ export default function AbroadInquiryList() {
       onUpdate={handleDetailsUpdate}
       onDelete={handleDetailsDelete}
       onStatusChange={handleStatusChange} // Pass the handler to the modal
+      onRefresh={fetchInquiries}
     />
     <InquiryDetailsModal
       visible={showEditModal}
@@ -757,49 +625,6 @@ export default function AbroadInquiryList() {
       onDelete={handleDetailsDelete}
     />
 
-    <Modal
-      title="Uploaded Documents"
-      visible={documentsModalVisible}
-      onCancel={() => setDocumentsModalVisible(false)}
-      footer={[
-        <Button key="close" onClick={() => setDocumentsModalVisible(false)}>
-          Close
-        </Button>
-      ]}
-      width={600}
-    >
-      <List
-        itemLayout="horizontal"
-        dataSource={currentDocuments}
-        renderItem={(doc) => (
-          <List.Item
-            actions={[
-              <Button 
-                type="link" 
-                icon={<DownloadOutlined />} 
-                onClick={() => handleDownload(doc.url)}
-              >
-                Download
-              </Button>
-            ]}
-          >
-            <List.Item.Meta
-              avatar={getFileIcon(doc.name)}
-              title={
-                <a href={doc.url} target="_blank" rel="noopener noreferrer">
-                  {doc.name}
-                </a>
-              }
-              description={
-                <Text type="secondary" ellipsis>
-                  {doc.url}
-                </Text>
-              }
-            />
-          </List.Item>
-        )}
-      />
-    </Modal>
       <style>{`
         .way-inquiry-table .ant-table-thead > tr > th { background: #f7f9fc; color: #334155; font-weight: 650; border-bottom: 1px solid #dce3eb; }
         .way-inquiry-table .ant-table-tbody > tr > td { border-bottom-color: #edf0f4; }

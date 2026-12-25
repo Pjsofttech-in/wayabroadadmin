@@ -68,10 +68,17 @@ const styles = {
   }
 };
 
-const LeadFollowUps = ({ leadId: enquiry_id, open, role, email, onStatusChange }) => {
+const LeadFollowUps = ({
+  leadId: enquiry_id,
+  open,
+  role,
+  email,
+  onStatusChange,
+  onRefresh,
+}) => {
   const [visits, setVisits] = useState([]);
   const [remark, setRemark] = useState('');
-  const [status, setStatus] = useState('callBack'); // Default to 'callBack' which was previously 'Visit/CallBack'
+  const [status, setStatus] = useState('callBack');
   const [visitCount, setVisitCount] = useState('Visit1/call1');
   const [loading, setLoading] = useState(false);
   const [fetchingVisits, setFetchingVisits] = useState(false);
@@ -83,9 +90,7 @@ const LeadFollowUps = ({ leadId: enquiry_id, open, role, email, onStatusChange }
 
     setFetchingVisits(true);
     try {
-      console.log(`Fetching visits for enquiry ID: ${enquiry_id}`);
       const data = await getVisitsByLeadId(enquiry_id, role, email);
-      console.log("Visits fetched:", data);
 
       // Ensure data is an array and sort by date in descending order (newest first)
       const sortedData = Array.isArray(data)
@@ -100,10 +105,8 @@ const LeadFollowUps = ({ leadId: enquiry_id, open, role, email, onStatusChange }
           })
         : [];
 
-      console.log("Sorted visits (newest first):", sortedData);
       setVisits(sortedData);
-    } catch (error) {
-      console.error("Failed to fetch visits:", error);
+    } catch {
       setVisits([]);
       AlertService.error('Failed to load follow-ups. Please try again.');
     } finally {
@@ -116,90 +119,64 @@ const LeadFollowUps = ({ leadId: enquiry_id, open, role, email, onStatusChange }
   }, [open, enquiry_id, role, email, fetchVisits]);
 
   const handleAddVisit = async () => {
+    if (loading) return;
     // Validate required fields
-    if (!remark) {
+    if (!remark.trim()) {
       AlertService.error('Please enter a remark');
       return;
     }
 
-    // Store current form values before resetting
     const currentRemark = remark;
     const currentStatus = status;
     const currentVisitCount = visitCount;
-
-    // Create a temporary object for optimistic UI update
-    const tempId = 'temp-' + Date.now();
-    const currentDate = new Date();
-    const formattedDate = currentDate.toISOString(); // Use full timestamp in UTC
-
-    const newVisit = {
-      id: tempId,
-      visitDate: formattedDate,
-      remark: currentRemark,
-      status: currentStatus,
-      visitCount: currentVisitCount,
-      lead_id: enquiry_id,
-      // Format date for display (similar to what the API might return)
-      created_at: formattedDate,
-      updated_at: formattedDate
-    };
-
-    // Reset form fields immediately for better UX
-    setRemark('');
-    setStatus('Visit/CallBack');
-    setVisitCount('Visit1/call1');
-
+    let visitSaved = false;
     setLoading(true);
 
     try {
-      console.log(`Adding visit for enquiry ID: ${enquiry_id}`);
-
-      // First update the UI optimistically
-      console.log("Adding optimistic update to visits:", newVisit);
-
-      // Insert the new visit, then sort by visitDate descending before setting
-      setVisits(prevVisits => {
-        const updated = [newVisit, ...prevVisits];
-        return updated.sort((a, b) => new Date(b.visitDate) - new Date(a.visitDate));
-      });
-
-
-      // Then make the API call
-      await addLeadVisit(enquiry_id, currentRemark, currentStatus, currentVisitCount, role, email);
-
-      // Update the enquiry status in the backend
-      await updateEnquiry(enquiry_id, { status: currentStatus }, null, role, email);
-
-      // Notify parent to update status in UI (fetch latest status from backend)
-      const updatedVisits = await getVisitsByLeadId(enquiry_id, role, email);
-      if (Array.isArray(updatedVisits) && updatedVisits.length > 0) {
-        const latestStatus = updatedVisits[0].status || null;
-        if (typeof onStatusChange === 'function') {
-          onStatusChange(latestStatus);
+      try {
+        await addLeadVisit(enquiry_id, currentRemark.trim(), currentStatus, currentVisitCount, role, email);
+        visitSaved = true;
+        await updateEnquiry(enquiry_id, { status: currentStatus }, null, role, email);
+      } catch (error) {
+        const errorMessage = error.response?.data?.message || error.message || "Failed to add follow-up";
+        setRemark('');
+        setStatus('callBack');
+        setVisitCount('Visit1/call1');
+        await fetchVisits();
+        if (typeof onRefresh === 'function') {
+          try {
+            await onRefresh();
+          } catch {
+            AlertService.error('The inquiry list could not be refreshed.');
+          }
         }
+
+        if (visitSaved) {
+          AlertService.error(
+            `The follow-up was saved, but the inquiry status update failed. Do not retry this follow-up; it is already saved. ${errorMessage}`
+          );
+        } else {
+          AlertService.error(
+            `Could not confirm whether the follow-up was saved. Check Status History before retrying. ${errorMessage}`
+          );
+        }
+        return;
       }
 
-      // Show success message
+      setRemark('');
+      setStatus('callBack');
+      setVisitCount('Visit1/call1');
+      if (typeof onStatusChange === 'function') onStatusChange(currentStatus);
+      await fetchVisits();
+      if (typeof onRefresh === 'function') {
+        try {
+          await onRefresh();
+        } catch {
+          AlertService.error('Follow-up saved, but the inquiry list could not be refreshed.');
+          return;
+        }
+      }
       AlertService.success('Follow-up added successfully!');
-
-      // Refresh the visits list after a delay to ensure data is synced with the server
-      console.log("Scheduling refresh after successful add");
-      setTimeout(() => {
-        console.log("Refreshing visits from server");
-        fetchVisits();
-      }, 1000); // 1 second delay as requested
-    } catch (error) {
-      console.error("Failed to add visit:", error);
-
-      // Remove the optimistic entry on error
-      setVisits(prevVisits => {
-        console.log("Removing optimistic update due to error");
-        return prevVisits.filter(visit => visit.id !== tempId);
-      });
-
-      // Show error message with details if available
-      const errorMessage = error.response?.data?.message || error.message || "Failed to add follow-up";
-      AlertService.error(errorMessage);
     } finally {
       setLoading(false);
     }
@@ -298,7 +275,7 @@ const LeadFollowUps = ({ leadId: enquiry_id, open, role, email, onStatusChange }
         <Button
           onClick={handleAddVisit}
           variant="contained"
-          disabled={!remark || loading}
+          disabled={!remark.trim() || loading}
           startIcon={loading && <CircularProgress size={20} color="inherit" />}
         >
           {loading ? 'Adding...' : 'Add Follow Up'}

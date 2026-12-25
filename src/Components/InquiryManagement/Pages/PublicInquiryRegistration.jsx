@@ -44,7 +44,7 @@ export default function PublicInquiryRegistration() {
         </Typography>
       </Paper>
       <Paper elevation={1} sx={{ p: { xs: 1, sm: 2 } }}>
-        <AbroadInquiryForm />
+        <AbroadInquiryForm isPublic />
       </Paper>
     </Box>
   );

@@ -1,5 +1,7 @@
 import axiosInstance from '../Common/axiosConfig';
 
+export const PARTNER_DOCUMENT_FIELDS = ['contract', 'commission', 'pan', 'gst'];
+
 export const partnerService = {
     // Create new partner
     createPartner: async (partnerData) => {
@@ -8,7 +10,7 @@ export const partnerService = {
             return response.data;
         } catch (error) {
             console.error('Error creating partner:', error);
-            return { error: error.response?.data?.message || 'Failed to create partner' };
+            throw error;
         }
     },
 
@@ -115,7 +117,7 @@ export const partnerService = {
             return response.data;
         } catch (error) {
             console.error('Error updating partner:', error);
-            return { error: error.response?.data?.message || error.message || 'Failed to update partner' };
+            throw error;
         }
     },
 
@@ -159,11 +161,17 @@ export const partnerService = {
     // Upload partner documents
     uploadPartnerDocuments: async (id, files, role, email) => {
         try {
+            if (!id) {
+                throw new Error('Partner ID is required to upload documents');
+            }
+
+            const missingFields = PARTNER_DOCUMENT_FIELDS.filter((field) => !files?.[field]);
+            if (missingFields.length) {
+                throw new Error(`Missing required documents: ${missingFields.join(', ')}`);
+            }
+
             const formData = new FormData();
-            formData.append('contract', files.contract);
-            formData.append('commission', files.commission);
-            formData.append('pan', files.pan);
-            formData.append('gst', files.gst);
+            PARTNER_DOCUMENT_FIELDS.forEach((field) => formData.append(field, files[field]));
 
             const response = await axiosInstance.post(`/uploadPdf/${id}`, formData, {
                 params: { role, email },
@@ -174,7 +182,7 @@ export const partnerService = {
             return response.data;
         } catch (error) {
             console.error('Error uploading documents:', error);
-            return { error: error.response?.data?.message || 'Failed to upload documents' };
+            throw error;
         }
     },
 
