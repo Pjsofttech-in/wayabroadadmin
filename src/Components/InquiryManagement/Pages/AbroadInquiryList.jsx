@@ -45,52 +45,6 @@ export default function AbroadInquiryList() {
   const [loadingStaff, setLoadingStaff] = useState(false);
   const [countRefresh, setCountRefresh] = useState(0);
 
-  // Fetch staff options for filtering
-  const fetchStaffOptions = async () => {
-    setLoadingStaff(true);
-    try {
-      const role = sessionStorage.getItem("role");
-      const email = sessionStorage.getItem("email");
-
-      if (role === 'staff') {
-        // For staff users, only show themselves
-        setStaffOptions([{
-          id: email,
-          name: 'Me',
-          email: email
-        }]);
-      } else {
-        // For other roles, fetch staff for the branch
-        let branchCodeToUse = 'All';
-        if (role !== 'superAdmin') {
-          branchCodeToUse = sessionStorage.getItem('branchCode') || 'All';
-        } else if (filters.branchCode) {
-          branchCodeToUse = filters.branchCode;
-        }
-
-        if (branchCodeToUse && branchCodeToUse !== 'All') {
-          const { getAllStaff } = await import("../../Branch/StaffService");
-          const staffList = await getAllStaff(branchCodeToUse);
-          const options = Array.isArray(staffList)
-            ? staffList.map((s) => ({
-                id: s.id,
-                name: s.staffName || s.name || s.fullName || "Unnamed",
-                email: s.staffEmail || s.email,
-                branchCode: s.branchCode
-              }))
-            : [];
-          setStaffOptions(options);
-        } else {
-          setStaffOptions([]);
-        }
-      }
-    } catch {
-      setStaffOptions([]);
-    } finally {
-      setLoadingStaff(false);
-    }
-  };
-
   // A single source of truth: the role-scoped enquiry collection returned by the
   // existing endpoint. Never overwrite the table from a second filtering request.
   const normalize = (value) => String(value ?? '').trim().toLowerCase();
@@ -198,9 +152,38 @@ export default function AbroadInquiryList() {
     };
 
     fetchBranches();
-    fetchStaffOptions();
     // eslint-disable-next-line
   }, []);
+
+  useEffect(() => {
+    const fetchStaffOptions = async () => {
+      setLoadingStaff(true);
+      try {
+        const role = sessionStorage.getItem("role");
+        const branchCodeToUse = role === 'superAdmin'
+          ? filters.branchCode || undefined
+          : sessionStorage.getItem('branchCode') || undefined;
+        const { getAllStaff } = await import("../../Branch/StaffService");
+        const staffList = await getAllStaff(branchCodeToUse);
+        const options = Array.isArray(staffList)
+          ? staffList.map((staff) => ({
+              id: staff.id,
+              name: staff.staffName || staff.name || staff.fullName || "",
+              email: staff.staffEmail || staff.email,
+              branchCode: staff.branchCode
+            }))
+          : [];
+        setStaffOptions(options);
+      } catch (error) {
+        console.error('Failed to fetch staff options:', error);
+        setStaffOptions([]);
+      } finally {
+        setLoadingStaff(false);
+      }
+    };
+
+    fetchStaffOptions();
+  }, [filters.branchCode]);
 
   const handleNameClick = (record) => {
     setSelectedInquiry(record);
@@ -290,33 +273,33 @@ export default function AbroadInquiryList() {
   };
 
 
-  // Helper function to get staff name from email
-  const getStaffNameFromEmail = (record) => {
-    // First check if staffName is already available
-    if (record.staffName) {
-      return record.staffName;
-    }
-    
+  const isCreatedBySuperAdmin = (record) => {
+    const role = normalize(record.role);
+    if (role) return role === 'superadmin';
 
-    // Look for staff name using email fields from staffOptions
-    const emailToCheck = record.staff_email || record.staffEmail || record.createdByEmail;
-
-    if (emailToCheck && staffOptions.length > 0) {
-      const staff = staffOptions.find(s => s.email === emailToCheck);
-      if (staff && staff.name) {
-        return staff.name;
-      }
-    }
-
-    // Fallback to email if no name found
-    return emailToCheck || '-';
+    const createdByEmail = String(record.createdByEmail || '').trim();
+    const branchCode = String(record.branchCode || '').trim();
+    return Boolean(createdByEmail && !branchCode);
   };
 
-  // Helper function to get branch name by code
-  const getBranchName = (branchCode) => {
-    if (!branchCode) return '';
-    const branch = branches.find(b => b.code === branchCode);
-    return branch ? branch.name : branchCode;
+  // Helper function to get staff name from email
+  const getStaffNameFromEmail = (record) => {
+    const staffName = String(record.staffName || '').trim();
+    if (staffName && !staffName.includes('@')) {
+      return staffName;
+    }
+
+    const emailToCheck = staffName || record.staff_email || record.staffEmail || record.createdByEmail;
+    if (!emailToCheck) return '-';
+
+    const staff = staffOptions.find((option) =>
+      normalize(option.email) === normalize(emailToCheck)
+    );
+    const matchedName = String(staff?.name || '').trim();
+
+    if (matchedName && !matchedName.includes('@')) return matchedName;
+
+    return isCreatedBySuperAdmin(record) ? 'Admin' : '-';
   };
 
   const columns = [
@@ -481,7 +464,8 @@ export default function AbroadInquiryList() {
     {
       title: "Branch",
       key: "branch",
-      render: (_, record) => getBranchName(record.branchCode) || "-"
+      render: (_, record) =>
+        record.branchCode || (isCreatedBySuperAdmin(record) ? "Admin" : "-")
     },
 
     // 14. Year: intended study/travel year (API field: year), not passoutYear
