@@ -24,6 +24,8 @@ export const InquiryInfoDailog = ({
   inquiry,
   isEditing,
   onEdit,
+  onStatusChange,
+  onRefresh,
 }) => {
   const [currentInquiry, setCurrentInquiry] = useState(inquiry);
   const [activeTab, setActiveTab] = useState(0);
@@ -220,7 +222,11 @@ export const InquiryInfoDailog = ({
                   onClose={() => {}}
                   role={role}
                   email={email}
-                  onStatusChange={status => setLatestVisitStatus(status)}
+                  onStatusChange={(status) => {
+                    setLatestVisitStatus(status);
+                    if (typeof onStatusChange === 'function') onStatusChange(status);
+                  }}
+                  onRefresh={onRefresh}
                 />
               </Card>
             )}

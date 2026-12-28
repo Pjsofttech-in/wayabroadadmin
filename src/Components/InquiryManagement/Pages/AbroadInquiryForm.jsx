@@ -1,6 +1,4 @@
 import React, { useState, useEffect } from "react";
-import { getStreamById } from "../../Settings/StreamService";
-//import { message } from "antd";
 import {
   TextField,
   Button,
@@ -26,7 +24,6 @@ import {
 import {
   createAbroadInquiry,
   getAllStreams,
-  getAllConductBy,
 } from "./formService";
 import { getAllCourses } from "../../Settings/CourseService";
 import { getAllStaff } from "../../Branch/StaffService";
@@ -93,11 +90,42 @@ const initialState = {
   staffName: "",
 };
 
-export default function AbroadInquiryForm() {
-  const [form, setForm] = useState(initialState);
+const FormSectionHeading = ({ title }) => (
+  <Grid item xs={12}>
+    <Box
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        gap: 1,
+        mt: 1,
+        mb: 0.25,
+      }}
+    >
+      <Typography
+        component="h2"
+        variant="subtitle1"
+        sx={{ fontWeight: 700, color: "primary.main", whiteSpace: "nowrap" }}
+      >
+        {title}
+      </Typography>
+      <Box sx={{ flex: 1, height: "1px", bgcolor: "divider" }} />
+    </Box>
+  </Grid>
+);
+
+export default function AbroadInquiryForm({ isPublic = false }) {
+  const email = sessionStorage.getItem("email");
+  const role = sessionStorage.getItem("role");
+  const createInitialForm = () => ({
+    ...initialState,
+    staffName:
+      !isPublic && role === "staff" && sessionStorage.getItem("staffName")
+        ? email || ""
+        : "",
+  });
+  const [form, setForm] = useState(createInitialForm);
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState("");
-  const [conductByOptions, setConductByOptions] = useState([]);
   const [continentOptions, setContinentOptions] = useState([]);
   const [countryOptions, setCountryOptions] = useState([]);
   const [stateOptions, setStateOptions] = useState([]);
@@ -106,7 +134,6 @@ export default function AbroadInquiryForm() {
   const [collegeOptions, setCollegeOptions] = useState([]); // Internal state as 'college' for clarity
   const [courseOptions, setCourseOptions] = useState([]);
   const [streamOptions, setStreamOptions] = useState([]);
-  const [selectedStream, setSelectedStream] = useState("");
   const [staffOptions, setStaffOptions] = useState([]);
   const [branchCodeByEmail, setBranchCodeByEmail] = useState("");
   const [showMore, setShowMore] = useState(false);
@@ -116,9 +143,6 @@ export default function AbroadInquiryForm() {
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [document1, setDocument1] = useState(null);
   const [document2, setDocument2] = useState(null);
-
-  const email = sessionStorage.getItem("email");
-  const role = sessionStorage.getItem("role");
 
   // Initial data fetch - only load continents
   useEffect(() => {
@@ -130,7 +154,6 @@ export default function AbroadInquiryForm() {
           branchCode: sessionStorage.getItem("branchCode") || "",
         };
 
-        console.log("Fetching continents with params:", params);
         const response = await axiosInstance.get("/getAllContinents", {
           params,
           paramsSerializer: (params) => {
@@ -139,11 +162,9 @@ export default function AbroadInquiryForm() {
               .join("&");
           },
         });
-        console.log("Continents API Response:", response.data);
         setContinentOptions(response.data || []);
-      } catch (error) {
-        console.error("Error fetching continents:", error);
-        message.error("Failed to load continents");
+      } catch {
+        AlertService.error("Failed to load continents");
       }
     };
 
@@ -226,8 +247,6 @@ export default function AbroadInquiryForm() {
 
   const handleChange = (e) => {
     const { name, value, files, type, checked } = e.target;
-    console.log("Field changed:", { name, value, type: typeof value });
-
     // Handle document uploads - this is now handled by the dialog
     if (name === "documents") {
       return;
@@ -236,7 +255,6 @@ export default function AbroadInquiryForm() {
     // Handle stream selection
     if (name === "stream") {
       const selected = streamOptions.find((s) => String(s.id) === value);
-      setSelectedStream(selected || null);
       setForm((prev) => ({
         ...prev,
         stream: value,
@@ -323,14 +341,12 @@ export default function AbroadInquiryForm() {
   useEffect(() => {
     const fetchCountries = async () => {
       if (!form.continent) {
-        console.log("No continent selected, resetting countries");
         setCountryOptions([]);
         return;
       }
       try {
         const continentId = Number(form.continent);
         if (isNaN(continentId) || continentId <= 0) {
-          console.error("Invalid continent ID:", form.continent);
           setCountryOptions([]);
           return;
         }
@@ -341,7 +357,6 @@ export default function AbroadInquiryForm() {
           branchCode: sessionStorage.getItem("branchCode") || "",
           continentId: continentId,
         };
-        console.log("Fetching countries with params:", params);
         const res = await axiosInstance.get("/getAllCountries", {
           params,
           paramsSerializer: (params) => {
@@ -350,11 +365,9 @@ export default function AbroadInquiryForm() {
               .join("&");
           },
         });
-        console.log("Countries API Response:", res.data);
         setCountryOptions(res.data || []);
-      } catch (error) {
-        console.error("Error fetching countries:", error);
-        message.error("Failed to load countries");
+      } catch {
+        AlertService.error("Failed to load countries");
       }
     };
     fetchCountries();
@@ -375,15 +388,7 @@ export default function AbroadInquiryForm() {
           branchCode: sessionStorage.getItem("branchCode") || "",
           countryId: form.country,
         };
-        console.log("Fetching states with params:", params);
         const res = await axiosInstance.get("/getAllStates", { params });
-        console.log("States API Response:", res.data);
-
-        // Log the first state object to see its structure
-        if (res.data && res.data.length > 0) {
-          console.log("First state object:", res.data[0]);
-          console.log("State object keys:", Object.keys(res.data[0]));
-        }
 
         // Transform the data to ensure consistent structure
         const states =
@@ -405,9 +410,8 @@ export default function AbroadInquiryForm() {
           }) || [];
 
         setStateOptions(states);
-      } catch (error) {
-        console.error("Error fetching states:", error);
-        message.error("Failed to load states");
+      } catch {
+        AlertService.error("Failed to load states");
         setStateOptions([]);
       }
     };
@@ -429,15 +433,7 @@ export default function AbroadInquiryForm() {
           branchCode: sessionStorage.getItem("branchCode") || "",
           stateId: form.state,
         };
-        console.log("Fetching cities with params:", params);
         const res = await axiosInstance.get("/getAllCities", { params });
-        console.log("Cities API Response:", res.data);
-
-        // Log the first city object to see its structure
-        if (res.data && res.data.length > 0) {
-          console.log("First city object:", res.data[0]);
-          console.log("City object keys:", Object.keys(res.data[0]));
-        }
 
         // Transform the data to ensure consistent structure
         const cities =
@@ -459,9 +455,8 @@ export default function AbroadInquiryForm() {
           }) || [];
 
         setCityOptions(cities);
-      } catch (error) {
-        console.error("Error fetching cities:", error);
-        message.error("Failed to load cities");
+      } catch {
+        AlertService.error("Failed to load cities");
         setCityOptions([]);
       }
     };
@@ -484,9 +479,8 @@ export default function AbroadInquiryForm() {
         };
         const res = await axiosInstance.get("/getAllUniversities", { params });
         setUniversityOptions(res.data || []);
-      } catch (error) {
-        console.error("Error fetching universities:", error);
-        message.error("Failed to load universities");
+      } catch {
+        AlertService.error("Failed to load universities");
       }
     };
     fetchUniversities();
@@ -502,7 +496,6 @@ export default function AbroadInquiryForm() {
       try {
         const universityId = Number(form.university);
         if (isNaN(universityId) || universityId <= 0) {
-          console.error("Invalid university ID:", form.university);
           setCollegeOptions([]);
           return;
         }
@@ -515,48 +508,33 @@ export default function AbroadInquiryForm() {
         };
         const res = await axiosInstance.get("/getAllColleges", { params });
         setCollegeOptions(res.data || []);
-      } catch (error) {
-        console.error("Error fetching colleges:", error);
-        message.error("Failed to load colleges");
+      } catch {
+        AlertService.error("Failed to load colleges");
       }
     };
     fetchColleges();
   }, [form.university]);
 
-  // Fetch all streams and conduct by options on component mount
+  // Fetch all streams on component mount
   useEffect(() => {
-    const fetchInitialData = async () => {
+    const fetchStreams = async () => {
       try {
-        // Fetch streams
         const streams = await getAllStreams();
-        console.log("Fetched streams:", streams);
         setStreamOptions(Array.isArray(streams) ? streams : []);
-
-        // Fetch conduct by options
-        const conductByData = await getAllConductBy();
-        console.log("Fetched conduct by options:", conductByData);
-        // Handle case where API returns an array of objects with conductBy property
-        const options = Array.isArray(conductByData)
-          ? conductByData.map((item) => ({
-              id: item.id,
-              name: item.conductBy,
-            }))
-          : [];
-        setConductByOptions(options);
-      } catch (error) {
-        console.error("Error fetching data:", error);
-        AlertService.error("Failed to load data");
+      } catch {
+        AlertService.error("Failed to load streams");
       }
     };
 
-    fetchInitialData();
+    fetchStreams();
   }, []);
 
   // Fetch branch code for logged-in staff email and then load staff list for that branch
   useEffect(() => {
     const fetchBranchAndStaff = async () => {
+      if (role !== "staff" || !email) return;
+
       try {
-        if (!email) return;
         // Prefer existing branchCode from session if available
         let branchCode = sessionStorage.getItem("branchCode") || "";
         if (!branchCode) {
@@ -570,30 +548,39 @@ export default function AbroadInquiryForm() {
         if (branchCode) {
           const staffList = await getAllStaff(branchCode);
           const options = Array.isArray(staffList)
-            ? staffList.map((s) => ({
-                id: s.id,
-                name: s.staffName || s.name || s.fullName || "Unnamed",
-                email: s.staffName || s.email,
-              }))
+            ? staffList
+                .filter((s) => s.staffEmail || s.email)
+                .map((s) => ({
+                  id: s.id,
+                  name: s.staffName || s.name || s.fullName || "Unnamed",
+                  email: s.staffEmail || s.email,
+                }))
             : [];
           setStaffOptions(options);
+          const loggedInStaff = options.find(
+            (staff) => staff.email?.toLowerCase() === email.toLowerCase(),
+          );
+          if (loggedInStaff) {
+            setForm((previous) => ({
+              ...previous,
+              staffName: previous.staffName || loggedInStaff.email,
+            }));
+          }
         } else {
           setStaffOptions([]);
         }
-      } catch (error) {
-        console.error("Error fetching branch code/staff:", error);
+      } catch {
         setStaffOptions([]);
       }
     };
     fetchBranchAndStaff();
-  }, [email]);
+  }, [email, role]);
 
   // Fetch all courses on component mount
   useEffect(() => {
     const fetchAllCourses = async () => {
       try {
         const courses = await getAllCourses();
-        console.log("Fetched courses:", courses);
         // Ensure we have an array of courses and map to required format if needed
         const formattedCourses = Array.isArray(courses)
           ? courses.map((course) => ({
@@ -602,10 +589,8 @@ export default function AbroadInquiryForm() {
               ...course,
             }))
           : [];
-        console.log("Formatted courses with courseName:", formattedCourses);
         setCourseOptions(formattedCourses);
-      } catch (error) {
-        console.error("Error fetching courses:", error);
+      } catch {
         AlertService.error("Failed to load courses");
         setCourseOptions([]);
       }
@@ -640,6 +625,12 @@ export default function AbroadInquiryForm() {
       return;
     }
 
+    if (role === "staff" && !form.staffName) {
+      AlertService.error("Please select a staff member");
+      setLoading(false);
+      return;
+    }
+
     // Validate document count if needed
     const documentCount = (document1 ? 1 : 0) + (document2 ? 1 : 0);
     if (documentCount > 2) {
@@ -656,22 +647,13 @@ export default function AbroadInquiryForm() {
         selectedState,
         selectedCity,
         selectedUniversity,
-        selectedCollege,
-        selectedCourse,
-        streamData,
       ] = await Promise.all([
         continentOptions.find((c) => String(c.id) === form.continent) || {},
         countryOptions.find((c) => String(c.id) === form.country) || {},
         stateOptions.find((s) => String(s.id) === form.state) || {},
         cityOptions.find((c) => String(c.id) === form.city) || {},
         universityOptions.find((u) => String(u.id) === form.university) || {},
-        collegeOptions.find((c) => String(c.id) === form.collage) || {},
-        courseOptions.find((c) => c.courseName === form.course) || {},
-        form.stream ? getStreamById(form.stream) : Promise.resolve(null),
       ]);
-
-      // Update selectedStream with the fetched data
-      setSelectedStream(streamData || null);
 
       // First, validate that all required fields are present
       const requiredFields = [
@@ -705,8 +687,6 @@ export default function AbroadInquiryForm() {
         if (key === "course") {
           if (!value) {
             validationErrors.push(`${name} is required`);
-          } else {
-            ids[`${key}Id`] = value; // Keep as string (course name)
           }
         } else {
           const numValue = Number(value);
@@ -748,15 +728,8 @@ export default function AbroadInquiryForm() {
         null;
 
       // Get the selected course details
-      console.log("Course name from form:", form.course);
-      console.log("Course name as string:", ids.courseId);
-      console.log("Available course options:", courseOptions);
       const selectedCourseForSubmission = courseOptions.find(
         (course) => course.courseName === form.course,
-      );
-      console.log(
-        "Selected course for submission:",
-        selectedCourseForSubmission,
       );
       const finalCourseName =
         form.course || selectedCourseForSubmission?.courseName || null;
@@ -769,7 +742,6 @@ export default function AbroadInquiryForm() {
         selectedCollegeForSubmission?.collegeName ||
         selectedCollegeForSubmission?.name ||
         null;
-      const collegeId = selectedCollegeForSubmission?.id || null;
 
       // Get the selected stream name
       const selectedStream = streamOptions.find(
@@ -778,10 +750,6 @@ export default function AbroadInquiryForm() {
       const selectedStreamName = selectedStream
         ? selectedStream.streamName || selectedStream.name
         : null;
-
-      console.log("Selected Stream:", selectedStream);
-      console.log("Selected Stream Name:", selectedStreamName);
-      console.log("Form Stream Value:", form.stream);
 
       const address = [
         form.houseNo,
@@ -796,9 +764,18 @@ export default function AbroadInquiryForm() {
 
       // Resolve selected staff details
       const selectedStaff = staffOptions.find(
-        (s) => s.email === form.staffName,
+        (s) => s.email?.toLowerCase() === String(form.staffName).toLowerCase(),
       );
-      const selectedStaffName = selectedStaff?.name || null;
+      const loggedInStaffName =
+        !isPublic &&
+        String(form.staffName).toLowerCase() === String(email).toLowerCase()
+          ? sessionStorage.getItem("staffName")
+          : null;
+      const selectedStaffName =
+        role === "staff"
+          ? selectedStaff?.name || loggedInStaffName
+          : null;
+      const branchCode = sessionStorage.getItem("branchCode");
 
       const enquiryData = {
         // Contact Information
@@ -852,24 +829,15 @@ export default function AbroadInquiryForm() {
         hasPassport: form.hasPassport || null,
         passportNo: form.passportNo || null,
         conductBy: form.conductBy || null,
-        staffName: selectedStaffName,
+        ...(role === "staff" && selectedStaffName
+          ? { staffName: selectedStaffName }
+          : {}),
 
         // System Fields
         enquiry_date: new Date().toISOString().split("T")[0],
         createdByEmail: email,
         role: role,
-        branchCode: sessionStorage.getItem("branchCode") || "",
       };
-
-      // Log the details for debugging
-      console.log(
-        "Selected Course for submission:",
-        selectedCourseForSubmission,
-      );
-      console.log("Course Name to be sent:", finalCourseName);
-      console.log("Selected College:", selectedCollegeForSubmission);
-      console.log("College Name to be sent:", finalCollegeName);
-      console.log("College ID to be sent:", collegeId);
 
       // Prepare the data to be sent to the backend
       const submissionData = {
@@ -889,7 +857,6 @@ export default function AbroadInquiryForm() {
         // Include college ID as a separate field for the backend relationship
         abroadCollege: { id: ids.collageId },
         courseName: finalCourseName,
-        courseId: selectedCourseForSubmission?.id || null,
         // Don't include stream in the IDs object as we're sending the name directly
         // Include the photo if it exists
         photo: form.photo,
@@ -897,28 +864,20 @@ export default function AbroadInquiryForm() {
         document1: document1,
         document2: document2,
         conductBy: form.conductBy, // Add Conducted By to submission
-        staffName: selectedStaffName,
         // Add any additional fields that should be in the enquiry
         enquiry_date: new Date().toISOString().split("T")[0],
         createdByEmail: email,
         role: role,
-        branchCode: sessionStorage.getItem("branchCode") || "",
+        ...(branchCode ? { branchCode } : {}),
       };
-
-      // Log the final submission data for debugging
-      console.log(
-        "Final submission data:",
-        JSON.stringify(submissionData, null, 2),
-      );
 
       // Send the data to the service
       await createAbroadInquiry(submissionData, email, role);
       AlertService.success("Inquiry created successfully!");
-      setForm(initialState);
+      setForm(createInitialForm());
       setDocument1(null);
       setDocument2(null);
     } catch (err) {
-      console.error("Error creating enquiry:", err);
       const errorMessage =
         err.response?.data?.message ||
         err.message ||
@@ -933,14 +892,22 @@ export default function AbroadInquiryForm() {
   const commonFont = { fontFamily: "Poppins, Helvetica, sans-serif" };
 
   return (
-    <Box component="form" onSubmit={handleSubmit}>
+    <Box
+      component="form"
+      onSubmit={handleSubmit}
+      sx={{
+        width: "100%",
+        "& .MuiFormControl-marginNormal": { my: 0.5 },
+      }}
+    >
       <Grid
         container
-        spacing={2}
+        spacing={{ xs: 1, md: 1.5 }}
         className="textField-root"
       >
+        <FormSectionHeading title="Personal" />
         {/* Name */}
-        <Grid item xs={12} sm={2.4}>
+        <Grid item xs={12} sm={6} md={4} lg={3}>
           <TextField
             label="Name"
             name="name"
@@ -951,7 +918,7 @@ export default function AbroadInquiryForm() {
             required
           />
         </Grid>
-        <Grid item xs={12} sm={2.4}>
+        <Grid item xs={12} sm={6} md={4} lg={3}>
           <TextField
             label="Phone No"
             name="phone_no"
@@ -989,7 +956,7 @@ export default function AbroadInquiryForm() {
             }
           />
         </Grid>
-        <Grid item xs={12} sm={2.4}>
+        <Grid item xs={12} sm={6} md={4} lg={3}>
           <TextField
             label="Email"
             name="email"
@@ -1000,7 +967,340 @@ export default function AbroadInquiryForm() {
             required
           />
         </Grid>
-        <Grid item xs={12} sm={2.4}>
+        {/* Passport Information */}
+        <Grid item xs={12} sm={6} md={4} lg={3}>
+          <TextField
+            label="Do you have Passport?"
+            name="hasPassport"
+            value={form.hasPassport || ""}
+            onChange={handleChange}
+            fullWidth
+            margin="normal"
+            select
+          >
+            <MenuItem value="">Select</MenuItem>
+            <MenuItem value="Yes">Yes</MenuItem>
+            <MenuItem value="No">No</MenuItem>
+          </TextField>
+        </Grid>
+
+        {form.hasPassport === "Yes" && (
+          <Grid item xs={12} sm={6} md={4} lg={3}>
+            <TextField
+              label="Passport Number"
+              name="passportNo"
+              value={form.passportNo || ""}
+              onChange={handleChange}
+              fullWidth
+              margin="normal"
+            />
+          </Grid>
+        )}
+        <FormSectionHeading title="Education" />
+        <Grid item xs={12} sm={6} md={4} lg={3}>
+          <TextField
+            label="Passout Course"
+            name="passoutCourse"
+            value={form.passoutCourse}
+            onChange={handleChange}
+            fullWidth
+            margin="normal"
+            select
+          >
+            <MenuItem value="">Select</MenuItem>
+            {[
+              "10th",
+              "12th",
+              "ITI",
+              "Diploma",
+              "BA",
+              "B.Com",
+              "B.Sc",
+              "BBA",
+              "BCA",
+              "MA",
+              "M.Com",
+              "MSc",
+              "PHD",
+              "BE",
+              "B.Tech",
+              "M.Tech",
+              "ME",
+              "Other",
+            ].map((course) => (
+              <MenuItem key={course} value={course}>
+                {course}
+              </MenuItem>
+            ))}
+          </TextField>
+        </Grid>
+        <Grid item xs={12} sm={6} md={4} lg={3}>
+          <TextField
+            label="Percentage"
+            name="percentage"
+            value={form.percentage}
+            onChange={handleChange}
+            fullWidth
+            margin="normal"
+          />
+        </Grid>
+
+        <FormSectionHeading title="Study Preference" />
+        <Grid item xs={12} sm={6} md={4} lg={3}>
+          <TextField
+            label="Apply For"
+            name="applyFor"
+            value={form.applyFor}
+            onChange={handleChange}
+            fullWidth
+            margin="normal"
+            select
+            required
+          >
+            <MenuItem value="">Select</MenuItem>
+            <MenuItem value="Certificate">Certificate</MenuItem>
+            <MenuItem value="Diploma">Diploma</MenuItem>
+            <MenuItem value="UG">UG</MenuItem>
+            <MenuItem value="PG">PG</MenuItem>
+            <MenuItem value="PHD">PHD</MenuItem>
+            <MenuItem value="Visa Application">Visa Application</MenuItem>
+            <MenuItem value="Passport">Passport</MenuItem>
+            <MenuItem value="Job Abroad">Job Abroad</MenuItem>
+          </TextField>
+        </Grid>
+
+        <Grid item xs={12} sm={6} md={4} lg={3}>
+          <TextField
+            label="Stream"
+            name="stream"
+            value={form.stream || ""}
+            onChange={handleChange}
+            fullWidth
+            margin="normal"
+            select
+            required
+            // error={!form.stream}
+            // helperText={!form.stream ? 'Stream is required' : ''}
+          >
+            <MenuItem value="">Select</MenuItem>
+            {streamOptions.map((stream) => (
+              <MenuItem key={stream.id} value={String(stream.id)}>
+                {stream.streamName || stream.name || "Unnamed Stream"}
+              </MenuItem>
+            ))}
+          </TextField>
+        </Grid>
+
+        <Grid item xs={12} sm={6} md={4} lg={3}>
+          <TextField
+            label="Course"
+            name="course"
+            value={form.course}
+            onChange={handleChange}
+            fullWidth
+            margin="normal"
+            select
+          >
+            <MenuItem value="">Select</MenuItem>
+            {courseOptions.map((course) => (
+              <MenuItem key={course.id} value={course.courseName}>
+                {course.courseName}
+              </MenuItem>
+            ))}
+          </TextField>
+        </Grid>
+                    <Grid item xs={12} sm={6} md={4} lg={3}>
+              <TextField
+                label="Continent"
+                name="continent"
+                value={form.continent}
+                onChange={handleChange}
+                fullWidth
+                margin="normal"
+                select
+              >
+                <MenuItem value="">Select</MenuItem>
+                {continentOptions.map((c) => (
+                  <MenuItem key={c.id} value={String(c.id)}>
+                    {c.continentname || c.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
+              <TextField
+                label="Country"
+                name="country"
+                value={form.country}
+                onChange={handleChange}
+                fullWidth
+                margin="normal"
+                select
+              >
+                <MenuItem value="">Select</MenuItem>
+                {countryOptions.map((c) => (
+                  <MenuItem key={c.id} value={String(c.id)}>
+                    {c.country || c.countryname || c.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
+              <TextField
+                label="State"
+                name="state"
+                value={form.state}
+                onChange={handleChange}
+                fullWidth
+                margin="normal"
+                select
+                required
+              >
+                <MenuItem value="">Select</MenuItem>
+                {stateOptions.map((state) => (
+                  <MenuItem key={state.id} value={state.id}>
+                    {state.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
+              <TextField
+                label="City"
+                name="city"
+                value={form.city}
+                onChange={handleChange}
+                fullWidth
+                margin="normal"
+                select
+                required
+              >
+                <MenuItem value="">Select</MenuItem>
+                {cityOptions.map((city) => (
+                  <MenuItem key={city.id} value={city.id}>
+                    {city.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
+              <TextField
+                label="University"
+                name="university"
+                value={form.university}
+                onChange={handleChange}
+                fullWidth
+                margin="normal"
+                select
+              >
+                <MenuItem value="">Select</MenuItem>
+                {universityOptions.map((u) => (
+                  <MenuItem key={u.id} value={String(u.id)}>
+                    {u.universityName || u.university || u.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
+              <TextField
+                label="College"
+                name="collage"
+                value={form.collage}
+                onChange={handleChange}
+                fullWidth
+                margin="normal"
+                select
+                required
+              >
+                <MenuItem value="">Select</MenuItem>
+                {collegeOptions.map((college) => (
+                  <MenuItem key={college.id} value={String(college.id)}>
+                    {college.collegeName || college.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+
+        {/* Source Field */}
+        <Grid item xs={12} sm={6} md={4} lg={3}>
+          <TextField
+            label="Source"
+            name="source"
+            value={form.source}
+            onChange={handleChange}
+            fullWidth
+            margin="normal"
+            select
+            required
+          >
+            <MenuItem value="">Select</MenuItem>
+            <MenuItem value="Walk-In">Walk-In</MenuItem>
+            <MenuItem value="Call">Call</MenuItem>
+            <MenuItem value="WhatsApp">WhatsApp</MenuItem>
+            <MenuItem value="Instagram">Instagram</MenuItem>
+            <MenuItem value="TV Ads">TV Ads</MenuItem>
+            <MenuItem value="NewsPaper">NewsPaper</MenuItem>
+            <MenuItem value="Facebook">Facebook</MenuItem>
+            <MenuItem value="Youtube">Youtube</MenuItem>
+          </TextField>
+        </Grid>
+
+        {/* <Grid item xs={12} sm={6} md={4} lg={3}>
+          <TextField
+            label="Conducted By"
+            name="conductBy"
+            value={form.conductBy || ''}
+            onChange={handleChange}
+            fullWidth
+            margin="normal"
+            select
+            required
+          >
+            <MenuItem value="">Select</MenuItem>
+            {conductByOptions.map((item) => (
+              <MenuItem key={item.id} value={item.name}>
+                {item.name}
+              </MenuItem>
+            ))}
+          </TextField>
+        </Grid> */}
+
+        {role === "staff" && (
+          <Grid item xs={12} sm={6} md={4} lg={3}>
+            <TextField
+              label="Staff"
+              name="staffName"
+              value={form.staffName || ""}
+              onChange={handleChange}
+              fullWidth
+              margin="normal"
+              select
+              required
+              helperText={
+                branchCodeByEmail ? undefined : "No branch code found for user"
+              }
+            >
+              <MenuItem value="">Select</MenuItem>
+              {email &&
+                !isPublic &&
+                sessionStorage.getItem("staffName") &&
+                !staffOptions.some(
+                  (staff) => staff.email?.toLowerCase() === email.toLowerCase(),
+                ) && (
+                  <MenuItem value={email}>
+                    {sessionStorage.getItem("staffName")}
+                  </MenuItem>
+                )}
+              {staffOptions.map((staff) => (
+                <MenuItem key={staff.id || staff.email} value={staff.email}>
+                  {staff.name}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Grid>
+        )}
+
+        <Grid item xs={12} sm={6} md={4} lg={3}>
           <TextField
             label="Status"
             name="status"
@@ -1093,330 +1393,7 @@ export default function AbroadInquiryForm() {
             </MenuItem>
           </TextField>
         </Grid>
-
-        {/* Passport Information */}
-        <Grid item xs={12} sm={2.4}>
-          <TextField
-            label="Do you have Passport?"
-            name="hasPassport"
-            value={form.hasPassport || ""}
-            onChange={handleChange}
-            fullWidth
-            margin="normal"
-            select
-          >
-            <MenuItem value="">Select</MenuItem>
-            <MenuItem value="Yes">Yes</MenuItem>
-            <MenuItem value="No">No</MenuItem>
-          </TextField>
-        </Grid>
-
-        {form.hasPassport === "Yes" && (
-          <Grid item xs={12} sm={2.4}>
-            <TextField
-              label="Passport Number"
-              name="passportNo"
-              value={form.passportNo || ""}
-              onChange={handleChange}
-              fullWidth
-              margin="normal"
-            />
-          </Grid>
-        )}
-        <Grid item xs={12} sm={2.4}>
-          <TextField
-            label="Passout Course"
-            name="passoutCourse"
-            value={form.passoutCourse}
-            onChange={handleChange}
-            fullWidth
-            margin="normal"
-            select
-          >
-            <MenuItem value="">Select</MenuItem>
-            {[
-              "10th",
-              "12th",
-              "ITI",
-              "Diploma",
-              "BA",
-              "B.Com",
-              "B.Sc",
-              "BBA",
-              "BCA",
-              "MA",
-              "M.Com",
-              "MSc",
-              "PHD",
-              "BE",
-              "B.Tech",
-              "M.Tech",
-              "ME",
-              "Other",
-            ].map((course) => (
-              <MenuItem key={course} value={course}>
-                {course}
-              </MenuItem>
-            ))}
-          </TextField>
-        </Grid>
-        <Grid item xs={12} sm={2.4}>
-          <TextField
-            label="Percentage"
-            name="percentage"
-            value={form.percentage}
-            onChange={handleChange}
-            fullWidth
-            margin="normal"
-          />
-        </Grid>
-
-        <Grid item xs={12} sm={2.4}>
-          <TextField
-            label="Apply For"
-            name="applyFor"
-            value={form.applyFor}
-            onChange={handleChange}
-            fullWidth
-            margin="normal"
-            select
-            required
-          >
-            <MenuItem value="">Select</MenuItem>
-            <MenuItem value="Certificate">Certificate</MenuItem>
-            <MenuItem value="Diploma">Diploma</MenuItem>
-            <MenuItem value="UG">UG</MenuItem>
-            <MenuItem value="PG">PG</MenuItem>
-            <MenuItem value="PHD">PHD</MenuItem>
-            <MenuItem value="Visa Application">Visa Application</MenuItem>
-            <MenuItem value="Passport">Passport</MenuItem>
-            <MenuItem value="Job Abroad">Job Abroad</MenuItem>
-          </TextField>
-        </Grid>
-
-        <Grid item xs={12} sm={2.4}>
-          <TextField
-            label="Stream"
-            name="stream"
-            value={form.stream || ""}
-            onChange={handleChange}
-            fullWidth
-            margin="normal"
-            select
-            required
-            // error={!form.stream}
-            // helperText={!form.stream ? 'Stream is required' : ''}
-          >
-            <MenuItem value="">Select</MenuItem>
-            {streamOptions.map((stream) => (
-              <MenuItem key={stream.id} value={String(stream.id)}>
-                {stream.streamName || stream.name || "Unnamed Stream"}
-              </MenuItem>
-            ))}
-          </TextField>
-        </Grid>
-
-        <Grid item xs={12} sm={2.4}>
-          <TextField
-            label="Course"
-            name="course"
-            value={form.course}
-            onChange={handleChange}
-            fullWidth
-            margin="normal"
-            select
-          >
-            <MenuItem value="">Select</MenuItem>
-            {courseOptions.map((course) => (
-              <MenuItem key={course.id} value={course.courseName}>
-                {course.courseName}
-              </MenuItem>
-            ))}
-          </TextField>
-        </Grid>
-                    <Grid item xs={12} sm={2.4}>
-              <TextField
-                label="Continent"
-                name="continent"
-                value={form.continent}
-                onChange={handleChange}
-                fullWidth
-                margin="normal"
-                select
-              >
-                <MenuItem value="">Select</MenuItem>
-                {continentOptions.map((c) => (
-                  <MenuItem key={c.id} value={String(c.id)}>
-                    {c.continentname || c.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-            <Grid item xs={12} sm={2.4}>
-              <TextField
-                label="Country"
-                name="country"
-                value={form.country}
-                onChange={handleChange}
-                fullWidth
-                margin="normal"
-                select
-              >
-                <MenuItem value="">Select</MenuItem>
-                {countryOptions.map((c) => (
-                  <MenuItem key={c.id} value={String(c.id)}>
-                    {c.country || c.countryname || c.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-            <Grid item xs={12} sm={2.4}>
-              <TextField
-                label="State"
-                name="state"
-                value={form.state}
-                onChange={handleChange}
-                fullWidth
-                margin="normal"
-                select
-                required
-              >
-                <MenuItem value="">Select</MenuItem>
-                {stateOptions.map((state) => (
-                  <MenuItem key={state.id} value={state.id}>
-                    {state.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-            <Grid item xs={12} sm={2.4}>
-              <TextField
-                label="City"
-                name="city"
-                value={form.city}
-                onChange={handleChange}
-                fullWidth
-                margin="normal"
-                select
-                required
-              >
-                <MenuItem value="">Select</MenuItem>
-                {cityOptions.map((city) => (
-                  <MenuItem key={city.id} value={city.id}>
-                    {city.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-            <Grid item xs={12} sm={2.4}>
-              <TextField
-                label="University"
-                name="university"
-                value={form.university}
-                onChange={handleChange}
-                fullWidth
-                margin="normal"
-                select
-              >
-                <MenuItem value="">Select</MenuItem>
-                {universityOptions.map((u) => (
-                  <MenuItem key={u.id} value={String(u.id)}>
-                    {u.universityName || u.university || u.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-            <Grid item xs={12} sm={2.4}>
-              <TextField
-                label="College"
-                name="collage"
-                value={form.collage}
-                onChange={handleChange}
-                fullWidth
-                margin="normal"
-                select
-                required
-              >
-                <MenuItem value="">Select</MenuItem>
-                {collegeOptions.map((college) => (
-                  <MenuItem key={college.id} value={String(college.id)}>
-                    {college.collegeName || college.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-
-        {/* Source Field */}
-        <Grid item xs={12} sm={2.4}>
-          <TextField
-            label="Source"
-            name="source"
-            value={form.source}
-            onChange={handleChange}
-            fullWidth
-            margin="normal"
-            select
-            required
-          >
-            <MenuItem value="">Select</MenuItem>
-            <MenuItem value="Walk-In">Walk-In</MenuItem>
-            <MenuItem value="Call">Call</MenuItem>
-            <MenuItem value="WhatsApp">WhatsApp</MenuItem>
-            <MenuItem value="Instagram">Instagram</MenuItem>
-            <MenuItem value="TV Ads">TV Ads</MenuItem>
-            <MenuItem value="NewsPaper">NewsPaper</MenuItem>
-            <MenuItem value="Facebook">Facebook</MenuItem>
-            <MenuItem value="Youtube">Youtube</MenuItem>
-          </TextField>
-        </Grid>
-
-        {/* <Grid item xs={12} sm={2.4}>
-          <TextField
-            label="Conducted By"
-            name="conductBy"
-            value={form.conductBy || ''}
-            onChange={handleChange}
-            fullWidth
-            margin="normal"
-            select
-            required
-          >
-            <MenuItem value="">Select</MenuItem>
-            {conductByOptions.map((item) => (
-              <MenuItem key={item.id} value={item.name}>
-                {item.name}
-              </MenuItem>
-            ))}
-          </TextField>
-        </Grid> */}
-
-        {/* Staff dropdown (depends on Conducted By selection contextually, but populated by branch code) */}
-        <Grid item xs={12} sm={2.4}>
-          <TextField
-            label="Staff"
-            name="staffName"
-            value={form.staffName || ""}
-            onChange={handleChange}
-            fullWidth
-            margin="normal"
-            select
-            required
-            helperText={
-              branchCodeByEmail ? undefined : "No branch code found for user"
-            }
-          >
-            <MenuItem value="">Select</MenuItem>
-            {staffOptions.map((staff) => (
-              <MenuItem key={staff.id || staff.email} value={staff.email}>
-                {staff.name}
-              </MenuItem>
-            ))}
-          </TextField>
-        </Grid>
-
-        {/* Status Field */}
-
-        <Grid item xs={12} sm={2.4}>
+        <Grid item xs={12} sm={6} md={4} lg={3}>
           <TextField
             label="Remarks"
             name="remark"
@@ -1427,22 +1404,20 @@ export default function AbroadInquiryForm() {
           />
         </Grid>
         <Grid item xs={12}>
-          <Typography
+          <Button
+            type="button"
             onClick={() => setShowMore(!showMore)}
-            sx={{
-              cursor: "pointer",
-              fontWeight: 600,
-              color: showMore ? "red" : "green",
-              mt: 2,
-            }}
+            size="small"
+            sx={{ mt: 0.5, fontWeight: 600, textTransform: "none" }}
           >
-            {showMore ? "See Less ▲" : "See More ▼"}
-          </Typography>
+            {showMore ? "Hide additional details ▲" : "Show additional details ▼"}
+          </Button>
         </Grid>
 
         {showMore && (
           <>
-            <Grid item xs={12} sm={2.4}>
+            <FormSectionHeading title="Personal" />
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Gender"
                 name="gender"
@@ -1458,7 +1433,7 @@ export default function AbroadInquiryForm() {
                 <MenuItem value="Other">Other</MenuItem>
               </TextField>
             </Grid>
-            <Grid item xs={12} sm={2.4}>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="DOB"
                 name="dob"
@@ -1470,7 +1445,8 @@ export default function AbroadInquiryForm() {
                 InputLabelProps={{ shrink: true }}
               />
             </Grid>
-            <Grid item xs={12} sm={2.4}>
+            <FormSectionHeading title="Education" />
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Passout Year"
                 name="passoutYear"
@@ -1498,7 +1474,7 @@ export default function AbroadInquiryForm() {
             </Grid>
 
             {/* GAP Information */}
-            <Grid item xs={12} sm={2.4}>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Have GAP in Education?"
                 name="gap"
@@ -1515,7 +1491,7 @@ export default function AbroadInquiryForm() {
             </Grid>
 
             {form.gap === "Yes" && (
-              <Grid item xs={12} sm={2.4}>
+              <Grid item xs={12} sm={6} md={4} lg={3}>
                 <TextField
                   label="GAP Year"
                   name="gapYear"
@@ -1536,7 +1512,8 @@ export default function AbroadInquiryForm() {
                 </TextField>
               </Grid>
             )}
-            <Grid item xs={12} sm={2.4}>
+            <FormSectionHeading title="Personal" />
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="House/Flat No."
                 name="houseNo"
@@ -1546,7 +1523,7 @@ export default function AbroadInquiryForm() {
                 margin="normal"
               />
             </Grid>
-            <Grid item xs={12} sm={2.4}>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Street Name"
                 name="street"
@@ -1556,7 +1533,7 @@ export default function AbroadInquiryForm() {
                 margin="normal"
               />
             </Grid>
-            <Grid item xs={12} sm={2.4}>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Landmark"
                 name="landmark"
@@ -1567,7 +1544,7 @@ export default function AbroadInquiryForm() {
               />
             </Grid>
 
-            <Grid item xs={12} sm={2.4}>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Pincode"
                 name="pincode"
@@ -1578,9 +1555,10 @@ export default function AbroadInquiryForm() {
               />
             </Grid>
 
+            <FormSectionHeading title="Family" />
             {/* Last Row - Occupation, Income, Upload & Submit */}
             {/* Last Row - Occupation, Income, Upload & Submit */}
-            <Grid item xs={12} sm={2.4}>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Father's Occupation"
                 name="fathersOccupation"
@@ -1590,7 +1568,7 @@ export default function AbroadInquiryForm() {
                 margin="normal"
               />
             </Grid>
-            <Grid item xs={12} sm={2.4}>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Father's Income"
                 name="fathersIncome"
@@ -1601,7 +1579,7 @@ export default function AbroadInquiryForm() {
                 type="number"
               />
             </Grid>
-            <Grid item xs={12} sm={2.4}>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Father's Phone Number"
                 name="fatherNumber"
@@ -1613,7 +1591,7 @@ export default function AbroadInquiryForm() {
             </Grid>
 
             {/* ITR Fields */}
-            <Grid item xs={12} sm={2.4}>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Father's ITR"
                 name="fatherITR"
@@ -1631,7 +1609,7 @@ export default function AbroadInquiryForm() {
 
             {form.fatherITR === "Yes" && (
               <>
-                <Grid item xs={12} sm={2.4}>
+                <Grid item xs={12} sm={6} md={4} lg={3}>
                   <TextField
                     label="ITR Amount"
                     name="amountITR"
@@ -1642,7 +1620,7 @@ export default function AbroadInquiryForm() {
                     type="number"
                   />
                 </Grid>
-                <Grid item xs={12} sm={2.4}>
+                <Grid item xs={12} sm={6} md={4} lg={3}>
                   <TextField
                     label="ITR Year"
                     name="yearITR"
@@ -1663,7 +1641,7 @@ export default function AbroadInquiryForm() {
               </>
             )}
 
-            <Grid item xs={12} sm={2.4}>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Loan Requirement"
                 name="loanRequirement"
@@ -1690,7 +1668,7 @@ export default function AbroadInquiryForm() {
 
             {form.loanRequirement === "Yes" && (
               <>
-                <Grid item xs={12} sm={2.4}>
+                <Grid item xs={12} sm={6} md={4} lg={3}>
                   <TextField
                     label="Loan Amount"
                     name="amount"
@@ -1703,7 +1681,7 @@ export default function AbroadInquiryForm() {
                     inputProps={{ min: 0 }}
                   />
                 </Grid>
-                <Grid item xs={12} sm={2.4}>
+                <Grid item xs={12} sm={6} md={4} lg={3}>
                   <TextField
                     label="Loan Year"
                     name="year"
@@ -1724,7 +1702,8 @@ export default function AbroadInquiryForm() {
                 </Grid>
               </>
             )}
-            <Grid item xs={12} sm={2.4}>
+            <FormSectionHeading title="Documents" />
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <Grid container spacing={1} alignItems="center">
                 <Grid item xs={12}>
                   <Button
@@ -1883,8 +1862,13 @@ export default function AbroadInquiryForm() {
             variant="contained"
             color="primary"
             disabled={loading}
-            fullWidth
-            sx={{ mt: 1, fontFamily: "Poppins", borderRadius: 2 }}
+            sx={{
+              mt: 1,
+              fontFamily: "Poppins",
+              borderRadius: 2,
+              width: { xs: "100%", sm: "auto" },
+              minWidth: { sm: 180 },
+            }}
           >
             {loading ? "Submitting..." : "Submit"}
           </Button>

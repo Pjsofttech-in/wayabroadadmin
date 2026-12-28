@@ -35,12 +35,36 @@ import { ResponsivePie } from '@nivo/pie';
 import { v4 as uuidv4 } from 'uuid';
 // Removed date picker imports as we're using TextField for date input
 
+const normalizeTransactionType = (type) => {
+  if (typeof type !== 'string') return type;
+  const normalized = type.trim().toLowerCase();
+  return normalized === 'income' || normalized === 'expense' ? normalized : type;
+};
+
+const normalizeTransactions = (items) =>
+  Array.isArray(items)
+    ? items.map((transaction) => ({
+        ...transaction,
+        type: normalizeTransactionType(transaction.type),
+      }))
+    : [];
+
 // Storage helpers
 const getTransactions = async () => {
-  return JSON.parse(localStorage.getItem('transactions') || '[]');
+  const storedTransactions = JSON.parse(localStorage.getItem('transactions') || '[]');
+  const transactions = normalizeTransactions(storedTransactions);
+  if (
+    Array.isArray(storedTransactions) &&
+    JSON.stringify(storedTransactions) !== JSON.stringify(transactions)
+  ) {
+    localStorage.setItem('transactions', JSON.stringify(transactions));
+  }
+  return transactions;
 };
 const saveTransactions = async (data) => {
-  localStorage.setItem('transactions', JSON.stringify(data));
+  const transactions = normalizeTransactions(data);
+  localStorage.setItem('transactions', JSON.stringify(transactions));
+  return transactions;
 };
 
 const categories = [
@@ -87,8 +111,8 @@ export default function IncomeExpense() {
         )
       : [...transactions, { ...formData, id: uuidv4() }];
 
-    await saveTransactions(updated);
-    setTransactions(updated);
+    const normalized = await saveTransactions(updated);
+    setTransactions(normalized);
     setShowModal(false);
     setEditing(null);
   };
@@ -249,7 +273,7 @@ export default function IncomeExpense() {
                 title: '',
                 amount: '',
                 category: '',
-                type: 'Income',
+                type: 'income',
                 date: new Date().toISOString().slice(0, 10),
               });
               setShowModal(true);
@@ -272,7 +296,7 @@ export default function IncomeExpense() {
             <ChartCard
               title="Expenses Breakdown"
               type="pie"
-              transactions={transactions.filter((t) => t.type === 'Expense')}
+              transactions={transactions.filter((t) => t.type === 'expense')}
             />
           </Grid>
         </Grid>
@@ -520,19 +544,6 @@ export default function IncomeExpense() {
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                   size="small"
                   autoFocus
-                />
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField
-                  fullWidth
-                  size="small"
-                  type="date"
-                  label="Date"
-                  value={formData.date}
-                  onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                  InputLabelProps={{
-                    shrink: true,
-                  }}
                 />
               </Grid>
               <Grid item xs={12} sm={6}>

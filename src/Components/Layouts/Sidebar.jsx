@@ -238,7 +238,10 @@ const Sidebar = memo(({ open, toggleSidebar }) => {
                         if (isCoursesSection) setCoursesExpanded((previous) => !previous);
                         else if (isJobsSection) setJobsExpanded((previous) => !previous);
                         else if (isSeminarsSection) setSeminarsExpanded((previous) => !previous);
-                        navigate(item.segment);
+                        const destination = isSeminarsSection && userRole !== "superAdmin"
+                          ? "/wayabroadadmin/admin/seminars/list"
+                          : item.segment;
+                        navigate(destination);
                       } else {
                         handleNavigation(item.segment);
                       }

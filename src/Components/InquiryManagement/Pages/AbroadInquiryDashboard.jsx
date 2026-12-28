@@ -172,6 +172,9 @@ import MonthlyInquiryGraphs from '../Components/MonthlyInquiryGraphs';
 const AbroadInquiryDashboard = () => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+  const role = sessionStorage.getItem('role');
+  const isSuperAdmin = role === 'superAdmin';
+  const userBranchCode = String(sessionStorage.getItem('branchCode') || '').trim();
   
   const [streamWiseData, setStreamWiseData] = useState([]);
   const [courseWiseData, setCourseWiseData] = useState([]);
@@ -179,7 +182,7 @@ const AbroadInquiryDashboard = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [branches, setBranches] = useState([]);
-  const [selectedBranch, setSelectedBranch] = useState("All");
+  const [selectedBranch, setSelectedBranch] = useState(isSuperAdmin ? "All" : userBranchCode);
   
   // Time periods for the charts
   const timePeriods = ['Today', 'Last 7 Days', 'Last 30 Days', 'Last 365 Days'];
@@ -194,7 +197,6 @@ const AbroadInquiryDashboard = () => {
   // Transform conducted by data for stacked bar chart
   const conductedByStackedData = React.useMemo(() => {
     if (!Array.isArray(conductedByData)) {
-      console.error('conductedByData is not an array:', conductedByData);
       return [];
     }
     
@@ -238,8 +240,7 @@ const AbroadInquiryDashboard = () => {
         .filter(item => item.total > 0)
         .sort((a, b) => b.total - a.total);
         
-    } catch (error) {
-      console.error('Error transforming conducted by data:', error);
+    } catch {
       return [];
     }
   }, [conductedByData]);
@@ -247,7 +248,6 @@ const AbroadInquiryDashboard = () => {
   // Get all unique statuses for the legend
   const streamStatuses = getStatuses(streamWiseData);
   const courseStatuses = getStatuses(courseWiseData);
-  const conductedByStatuses = timePeriods;
   
   // Common props for both charts
   const commonChartProps = {
@@ -275,7 +275,7 @@ const AbroadInquiryDashboard = () => {
     motionDamping: 15,
     enableGridY: true,
     enableLabel: true,
-    tooltip: ({ id, value, color, indexValue, label }) => (
+    tooltip: ({ value, color, indexValue, label }) => (
       <div style={{ 
         background: 'white', 
         padding: '8px 12px', 
@@ -320,6 +320,8 @@ const AbroadInquiryDashboard = () => {
 
   // Fetch all branches on component mount
   useEffect(() => {
+    if (!isSuperAdmin) return undefined;
+
     const fetchBranches = async () => {
       try {
         const branchMap = await getBranchCodeNameMap();
@@ -332,31 +334,41 @@ const AbroadInquiryDashboard = () => {
           // Add "All Branches" as the first option
           setBranches([{ branchCode: "All", branchName: "All Branches" }, ...branchList]);
         } else {
-          console.warn("Invalid branch data received:", branchMap);
           setBranches([{ branchCode: "All", branchName: "All Branches" }]);
         }
-      } catch (error) {
-        console.error("Error fetching branches:", error);
+      } catch {
         setBranches([{ branchCode: "All", branchName: "All Branches" }]);
       }
     };
 
     fetchBranches();
-  }, []);
+    return undefined;
+  }, [isSuperAdmin]);
 
   // Fetch dashboard data when selected branch changes
   useEffect(() => {
     const fetchData = async () => {
+      if (!isSuperAdmin &&
+          (!userBranchCode || userBranchCode.toLowerCase() === 'all')) {
+        setError("No branch is assigned to this account");
+        setIsLoading(false);
+        setStreamWiseData([]);
+        setCourseWiseData([]);
+        setConductedByData([]);
+        return;
+      }
+
       try {
         setIsLoading(true);
-        const branchCodeToUse = selectedBranch === "All" ? null : selectedBranch;
+        const branchCodeToUse = isSuperAdmin
+          ? selectedBranch === "All" ? null : selectedBranch
+          : userBranchCode;
         const data = await fetchDashboardData(branchCodeToUse);
         setStreamWiseData(data.streamWiseData || []);
         setCourseWiseData(data.courseWiseData || []);
         setConductedByData(data.conductedByData || []);
         setError(null);
-      } catch (err) {
-        console.error("Error fetching dashboard data:", err);
+      } catch {
         setError("Failed to load dashboard data");
       } finally {
         setIsLoading(false);
@@ -364,7 +376,7 @@ const AbroadInquiryDashboard = () => {
     };
 
     fetchData();
-  }, [selectedBranch]);
+  }, [isSuperAdmin, selectedBranch, userBranchCode]);
 
   const handleBranchChange = (event) => {
     setSelectedBranch(event.target.value);
@@ -409,29 +421,35 @@ const AbroadInquiryDashboard = () => {
           Abroad Inquiry Dashboard
         </Typography>
 
-        <FormControl variant="outlined" size="small" sx={{ minWidth: 200 }}>
-          <InputLabel id="branch-select-label">Select Branch</InputLabel>
-          <Select
-            labelId="branch-select-label"
-            id="branch-select"
-            value={selectedBranch}
-            onChange={handleBranchChange}
-            label="Select Branch"
-            disabled={isLoading}
-          >
-            {branches.map((branch) => (
-              <MenuItem key={branch.branchCode} value={branch.branchCode}>
-                {branch.branchName}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+        {isSuperAdmin && (
+          <FormControl variant="outlined" size="small" sx={{ minWidth: 200 }}>
+            <InputLabel id="branch-select-label">Select Branch</InputLabel>
+            <Select
+              labelId="branch-select-label"
+              id="branch-select"
+              value={selectedBranch}
+              onChange={handleBranchChange}
+              label="Select Branch"
+              disabled={isLoading}
+            >
+              {branches.map((branch) => (
+                <MenuItem key={branch.branchCode} value={branch.branchCode}>
+                  {branch.branchName}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        )}
       </Box>
       <Box sx={{ mt: 4 }}>
         <Typography variant="h5" gutterBottom sx={{ fontWeight: 'bold', mb: 3 }}>
           Monthly Inquiry Analysis
         </Typography>
-        <MonthlyInquiryGraphs />
+        <MonthlyInquiryGraphs
+          branchCode={isSuperAdmin
+            ? selectedBranch === "All" ? "all" : selectedBranch
+            : userBranchCode}
+        />
       </Box>
 
       {/* Error Snackbar */}

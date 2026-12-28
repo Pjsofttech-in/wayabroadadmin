@@ -3,14 +3,14 @@
 import React, { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { Box, Button, Stack, Paper } from "@mui/material";
-import LoadingOverlay from "../Common/LoadingOverlay"; // Make sure path is correct
+import LoadingOverlay from "../Common/LoadingOverlay";
 
 const navItems = [
   { label: "Dashboard", to: "/wayabroadadmin/admin/abroadinquiry" },
-  { label: "Add inquiry", to: "/wayabroadadmin/admin/abroadinquiry/abroadinquiryForm" }, // ✅ FIXED
+  { label: "Add Inquiry", to: "/wayabroadadmin/admin/abroadinquiry/abroadinquiryForm" },
   { label: "Inquiry List", to: "/wayabroadadmin/admin/abroadinquiry/abroadinquiryList" },
   { label: "To Do List", to: "/wayabroadadmin/admin/abroadinquiry/abroadinquiryTodo" },
-  { label: "FeedBack", to: "/wayabroadadmin/admin/abroadinquiry/abroadinquiryFeedback" },
+  { label: "Feedback", to: "/wayabroadadmin/admin/abroadinquiry/abroadinquiryFeedback" },
   { label: "QR Code", to: "/wayabroadadmin/admin/abroadinquiry/qr-code" },
 ];
 
@@ -18,20 +18,6 @@ const navItems = [
 const InquirySidebar = () => {
   const location = useLocation();
   const [loading, setLoading] = useState(false);
-
-  // Get role from sessionStorage
-  const role = sessionStorage.getItem("role");
-
-  // Filter nav items based on role
-  const filteredNavItems = navItems.filter((item) => {
-    // Hide specific items for superAdmin
-    if (role === "superAdmin") {
-      return !["Add inquiry", "To Do List", "FeedBack", "Lead Settings", "QR Code"].includes(item.label);
-    }
-    
-    // For other roles, show all items except those explicitly hidden
-    return true;
-  });
 
   // Track route changes
   useEffect(() => {
@@ -54,18 +40,20 @@ const InquirySidebar = () => {
           padding: "8px",
           borderRadius: "30px",
           boxShadow: "0px 2px 5px rgba(0, 0, 0, 0.1)",
-          border: "1px solid black"
+          border: "1px solid black",
+          overflowX: "auto",
+          maxWidth: "100%"
         }}
       >
-        <Stack direction="row" spacing={2} sx={{ justifyContent: "space-evenly", width: "100%" }}>
-          {filteredNavItems.map((item, index) => {
+        <Stack direction="row" spacing={2} sx={{ justifyContent: "space-evenly", width: "max-content", minWidth: "100%", flexWrap: "nowrap" }}>
+          {navItems.map((item, index) => {
             const isActive = location.pathname === item.to;
 
             return (
               <NavLink
                 key={index}
                 to={item.to}
-                style={{ textDecoration: "none", flex: 1 }}
+                style={{ textDecoration: "none", flex: "1 0 auto", whiteSpace: "nowrap" }}
               >
                 <Button
                   fullWidth

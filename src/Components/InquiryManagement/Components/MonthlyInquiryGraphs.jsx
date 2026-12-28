@@ -11,7 +11,6 @@ import {
   FormControlLabel,
   Checkbox,
   Grid,
-  useTheme,
   Tabs,
   Tab,
   CircularProgress
@@ -22,13 +21,11 @@ import {
   fetchCourseWiseInquiriesByMonth, 
   fetchConductedByData,
   fetchDailyInquiryCounts,
-  fetchConductWiseInquiriesByMonth,
   YEARS,
   MONTHS
 } from '../Pages/AbroadDashboard';
 
 const MonthlyInquiryGraphs = ({ branchCode = 'all' }) => {
-  const theme = useTheme();
   // Use the YEARS array from AbroadDashboard
   const currentYear = YEARS[0].value; // Current year is the first in the array
   const [selectedYear, setSelectedYear] = useState(currentYear);
@@ -43,7 +40,13 @@ const MonthlyInquiryGraphs = ({ branchCode = 'all' }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [useYearRange, setUseYearRange] = useState(false);
-  const isDailyDisabled = useYearRange; // Move to top level
+  const isDailyDisabled = useYearRange || branchCode !== 'all';
+
+  useEffect(() => {
+    if (branchCode !== 'all' && activeTab === 'daily') {
+      setActiveTab('stream');
+    }
+  }, [activeTab, branchCode]);
   
   // Calculate chart title based on current state
   const getChartTitle = () => {
@@ -62,49 +65,10 @@ const MonthlyInquiryGraphs = ({ branchCode = 'all' }) => {
   
   const chartTitle = getChartTitle();
 
-  // Common chart props
-  const commonChartProps = {
-    margin: { top: 20, right: 80, bottom: 120, left: 80 },
-    padding: 0.3,
-    valueScale: { type: 'linear', min: 0, nice: true },
-    indexScale: { type: 'band', round: true },
-    colors: { scheme: 'nivo' },
-    borderColor: { from: 'color', modifiers: [['darker', 1.6]] },
-    axisTop: null,
-    axisRight: null,
-    enableGridY: true,
-    enableLabel: true,
-    labelSkipWidth: 12,
-    labelSkipHeight: 12,
-    labelTextColor: { from: 'color', modifiers: [['darker', 1.6]] },
-    animate: true,
-    motionStiffness: 90,
-    motionDamping: 15,
-    layout: 'vertical',
-    valueFormat: ' >-.0f',
-    axisBottom: {
-      tickSize: 5,
-      tickPadding: 5,
-      tickRotation: -45,
-      legend: '',
-      legendPosition: 'middle',
-      legendOffset: 60,
-    },
-    axisLeft: {
-      tickSize: 5,
-      tickPadding: 5,
-      tickRotation: 0,
-      legend: 'Number of Inquiries',
-      legendPosition: 'middle',
-      legendOffset: -50,
-    },
-  };
-
   // Transform API response to match nivo bar chart expected format
   const transformData = (data, nameKey) => {
     // Handle null/undefined data
     if (!data) {
-      console.log(`No data provided for ${nameKey}`);
       return [];
     }
     
@@ -141,12 +105,8 @@ const MonthlyInquiryGraphs = ({ branchCode = 'all' }) => {
 
     // Handle array data for other types (stream, course, conduct)
     if (!Array.isArray(data)) {
-      console.log(`Expected array for ${nameKey} but got:`, typeof data, data);
       return [];
     }
-    
-    // Log the raw data for debugging
-    console.log(`Transforming ${nameKey} data:`, data);
     
     // Handle different data structures based on the nameKey
     const transformed = data.map(item => {
@@ -192,7 +152,6 @@ const MonthlyInquiryGraphs = ({ branchCode = 'all' }) => {
       };
     }).filter(item => item.count > 0); // Only include items with data
     
-    console.log(`Transformed ${nameKey} data:`, transformed);
     return transformed;
   };
 
@@ -304,8 +263,9 @@ const MonthlyInquiryGraphs = ({ branchCode = 'all' }) => {
               .then(data => (Array.isArray(data) ? data : [])),
             fetchConductedByData(branchCode)
               .then(data => (Array.isArray(data) ? data : [])),
-            fetchDailyInquiryCounts(year, monthValue, branchCode)
-              .catch(() => ({ dailyCounts: [], total: 0 }))
+            branchCode === 'all'
+              ? fetchDailyInquiryCounts(year, monthValue).catch(() => ({ dailyCounts: [], total: 0 }))
+              : Promise.resolve({ dailyCounts: [], total: 0 })
           ]);
         } else {
           // When 'All Months' is selected, fetch data for the entire year
@@ -327,8 +287,8 @@ const MonthlyInquiryGraphs = ({ branchCode = 'all' }) => {
       setConductData(conductRes || []);
       setDailyData(dailyRes || { dailyCounts: [], total: 0 });
       
-    } catch (err) {
-      console.error('Error fetching data:', err);
+    } catch {
+      console.error('Failed to fetch inquiry chart data');
       setError('Failed to fetch data. Please try again later.');
     } finally {
       setIsLoading(false);
@@ -377,8 +337,8 @@ const MonthlyInquiryGraphs = ({ branchCode = 'all' }) => {
         default:
           chartData = [];
       }
-    } catch (error) {
-      console.error('Error transforming chart data:', error);
+    } catch {
+      console.error('Failed to transform inquiry chart data');
       return (
         <Box display="flex" justifyContent="center" alignItems="center" height="400px">
           <Typography color="error">Error loading chart data. Please try again.</Typography>
@@ -462,7 +422,7 @@ const MonthlyInquiryGraphs = ({ branchCode = 'all' }) => {
           animate={true}
           motionStiffness={90}
           motionDamping={15}
-          tooltip={({ id, value, indexValue, color }) => (
+          tooltip={({ value, indexValue, color }) => (
             <div style={{
               padding: '12px',
               background: '#fff',
@@ -644,7 +604,11 @@ const MonthlyInquiryGraphs = ({ branchCode = 'all' }) => {
               label="Daily Counts" 
               value="daily" 
               disabled={isDailyDisabled}
-              title={isDailyDisabled ? "Daily view is not available in year range mode" : ""}
+              title={isDailyDisabled
+                ? useYearRange
+                  ? "Daily view is not available in year range mode"
+                  : "Daily count API does not support branch scoping"
+                : ""}
             />
             <Tab label="By Conduct Method" value="conduct" />
           </Tabs>

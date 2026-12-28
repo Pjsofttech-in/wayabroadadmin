@@ -14,42 +14,19 @@ import {
 import { partnerService } from './partnerService';
 import AlertService from '../Common/AlertService';
 import LoadingOverlay from '../Common/LoadingOverlay';
-
-const INSTITUTE_TYPES = [
-  { value: 'private', label: 'Private' },
-  { value: 'government', label: 'Government' },
-  { value: 'deemed_university', label: 'Deemed University' },
-  { value: 'college', label: 'College' },
-  { value: 'agency', label: 'Agency' }
-];
-
-const CONTRACT_TYPES = [
-  { value: 'standard', label: 'Standard' },
-  { value: 'premium', label: 'Premium' },
-  { value: 'enterprise', label: 'Enterprise' },
-  { value: 'custom', label: 'Custom' }
-];
-
-const STATUS_OPTIONS  = [
-  { value: "interested", label: "Interested" },
-  { value: "not_interested", label: "Not Interested" },
-  { value: "meeting_scheduled", label: "Meeting Scheduled" },
-  { value: "onboard", label: "Onboard" },
-  { value: "ringing", label: "Ringing" }
-];
-
-const conductedByOptions = [
-  { value: "poonam", label: "Poonam" },
-  { value: "rohini", label: "Rohini" },
-  { value: "siddhi", label: "Siddhi" },
-  { value: "radhika", label: "Radhika" },
-  { value: "padam_sir", label: "Padam Sir" },
-];
+import {
+  PARTNER_CONTRACT_TYPES,
+  PARTNER_INSTITUTE_TYPES,
+  PARTNER_STATUS_OPTIONS,
+  includeCurrentOption,
+  mapConductedByOptions,
+} from './partnerOptions';
 
 const PartnerDetailsModal = ({ partner, visible, onClose, onUpdate, onDelete }) => {
   const [isEditing, setIsEditing] = useState(true);
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [conductedByOptions, setConductedByOptions] = useState([]);
   const email = sessionStorage.getItem('email') || '';
   const role = sessionStorage.getItem('role') || '';
 
@@ -68,6 +45,22 @@ const PartnerDetailsModal = ({ partner, visible, onClose, onUpdate, onDelete }) 
   const [errors, setErrors] = useState({});
 
   useEffect(() => {
+    let active = true;
+
+    partnerService.getConductedByOptions()
+      .then((options) => {
+        if (active) setConductedByOptions(mapConductedByOptions(options));
+      })
+      .catch((error) => {
+        console.error('Error fetching conducted by options:', error);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (partner) {
       setFormData({
         name: partner.partnerName || partner.name || '',
@@ -75,11 +68,11 @@ const PartnerDetailsModal = ({ partner, visible, onClose, onUpdate, onDelete }) 
         businessEmail: partner.businessEmail || '',
         mobileNo: partner.mobileNo || '',
         businessContact: partner.businessContact || '',
-        instituteType: partner.instituteType || '',
-        contractType: partner.contractType || '',
-        status: partner.status || 'pending',
+        instituteType: partner.instituteType,
+        contractType: partner.contractType,
+        status: partner.status,
         remarks: partner.remarks || partner.remark || '',
-        conductedBy: partner.conductedBy || ''
+        conductedBy: partner.conductedBy
       });
     }
   }, [partner]);
@@ -200,17 +193,25 @@ const PartnerDetailsModal = ({ partner, visible, onClose, onUpdate, onDelete }) 
     const error = errors[name];
 
     if (options) {
+      const normalizedOptions = options.map((option) =>
+        typeof option === 'string'
+          ? { value: option, label: option }
+          : option
+      );
+      const visibleOptions = includeCurrentOption(normalizedOptions, value);
+
       return (
         <Grid item xs={12} sm={6} key={name}>
           <FormControl fullWidth size="small" margin="normal" error={!!error}>
             <InputLabel>{label}</InputLabel>
             <Select
               name={name}
-              value={value}
+              value={value ?? ''}
               onChange={handleChange}
               label={label}
             >
-              {options.map(option => (
+              <MenuItem value="">Select {label}</MenuItem>
+              {visibleOptions.map(option => (
                 <MenuItem key={option.value} value={option.value}>
                   {option.label}
                 </MenuItem>
@@ -226,7 +227,7 @@ const PartnerDetailsModal = ({ partner, visible, onClose, onUpdate, onDelete }) 
       <Grid item xs={12} sm={6} key={name}>
         <TextField
           name={name}
-          value={value}
+          value={value ?? ''}
           onChange={handleChange}
           fullWidth
           margin="normal"
@@ -276,39 +277,51 @@ const PartnerDetailsModal = ({ partner, visible, onClose, onUpdate, onDelete }) 
               {renderField('businessEmail', 'Business Email', 'email')}
               {renderField('mobileNo', 'Mobile', 'tel')}
               {renderField('businessContact', 'Business Contact')}
-              {renderField('instituteType', 'Institute Type', 'select', INSTITUTE_TYPES)}
-              {renderField('contractType', 'Contract Type', 'select', CONTRACT_TYPES)}
-              <FormControl fullWidth sx={{ mt: 2 }}>
-                <InputLabel id="status-label">Status</InputLabel>
-                <Select
-                  labelId="status-label"
-                  id="status"
-                  name="status"
-                  value={formData.status}
-                  label="Status"
-                  onChange={handleChange}
-                >
-                  {STATUS_OPTIONS.map(option => (
-                    <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
+              {renderField('instituteType', 'Institute Type', 'select', PARTNER_INSTITUTE_TYPES)}
+              {renderField('contractType', 'Contract Type', 'select', PARTNER_CONTRACT_TYPES)}
+              <Grid item xs={12} sm={6}>
+                <FormControl fullWidth margin="normal">
+                  <InputLabel id="status-label">Status</InputLabel>
+                  <Select
+                    labelId="status-label"
+                    id="status"
+                    name="status"
+                    value={formData.status ?? ''}
+                    label="Status"
+                    onChange={handleChange}
+                  >
+                    <MenuItem value="">Select Status</MenuItem>
+                    {includeCurrentOption(
+                      PARTNER_STATUS_OPTIONS,
+                      formData.status
+                    ).map(option => (
+                      <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              </Grid>
               {renderField('remarks', 'Remarks', 'textarea')}
-              <FormControl fullWidth sx={{ mt: 2 }}>
-                <InputLabel id="conductedBy-label">Conducted By</InputLabel>
-                <Select
-                  labelId="conductedBy-label"
-                  id="conductedBy"
-                  name="conductedBy"
-                  value={formData.conductedBy}
-                  label="Conducted By"
-                  onChange={handleChange}
-                >
-                  {conductedByOptions.map(option => (
-                    <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
+              <Grid item xs={12} sm={6}>
+                <FormControl fullWidth margin="normal">
+                  <InputLabel id="conductedBy-label">Conducted By</InputLabel>
+                  <Select
+                    labelId="conductedBy-label"
+                    id="conductedBy"
+                    name="conductedBy"
+                    value={formData.conductedBy ?? ''}
+                    label="Conducted By"
+                    onChange={handleChange}
+                  >
+                    <MenuItem value="">Select Conducted By</MenuItem>
+                    {includeCurrentOption(
+                      conductedByOptions,
+                      formData.conductedBy
+                    ).map(option => (
+                      <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              </Grid>
             </Grid>
           </Box>
         </DialogContent>
@@ -325,11 +338,11 @@ const PartnerDetailsModal = ({ partner, visible, onClose, onUpdate, onDelete }) 
                   businessEmail: partner.businessEmail || '',
                   mobileNo: partner.mobileNo || '',
                   businessContact: partner.businessContact || '',
-                  instituteType: partner.instituteType || '',
-                  contractType: partner.contractType || '',
-                  status: partner.status || 'pending',
+                  instituteType: partner.instituteType,
+                  contractType: partner.contractType,
+                  status: partner.status,
                   remarks: partner.remarks || partner.remark || '',
-                  conductedBy: partner.conductedBy || ''
+                  conductedBy: partner.conductedBy
                 });
               }
               setErrors({});

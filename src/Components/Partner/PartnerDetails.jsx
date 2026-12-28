@@ -8,6 +8,7 @@ import {
   MenuItem,
   Button
 } from "@mui/material";
+import { includeCurrentString } from "./partnerOptions";
 
 const initialState = {
   businessName: "",
@@ -36,7 +37,11 @@ const initialState = {
   authorityDesignation: ""
 };
 
-export default function PartnerDetails({ data: propData, onChange: propOnChange }) {
+export default function PartnerDetails({
+  data: propData,
+  onChange: propOnChange,
+  locationOnly = false,
+}) {
   const [form, setForm] = useState(initialState);
   const [msg, setMsg] = useState("");
   
@@ -190,6 +195,119 @@ export default function PartnerDetails({ data: propData, onChange: propOnChange 
     }
   };
 
+  const countryOptions = includeCurrentString(countries, data.partnerCountry);
+  const stateOptions = includeCurrentString(
+    states[data.partnerCountry] || [],
+    data.state
+  );
+  const districtOptions = includeCurrentString(
+    districts[data.state] || [],
+    data.partnerDistrict
+  );
+  const locationFields = (
+    <>
+      <Grid item xs={12}>
+        <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mt: 4 }}>
+          Location Information
+        </Typography>
+      </Grid>
+      <Grid item xs={12} sm={6} md={3}>
+        <TextField
+          label="Country"
+          name="partnerCountry"
+          value={data.partnerCountry ?? ""}
+          onChange={handleChange}
+          fullWidth
+          margin="normal"
+          select
+          required
+        >
+          <MenuItem value="">Select</MenuItem>
+          {countryOptions.map((partnerCountry) => (
+            <MenuItem key={partnerCountry} value={partnerCountry}>
+              {partnerCountry}
+            </MenuItem>
+          ))}
+        </TextField>
+      </Grid>
+      <Grid item xs={12} sm={6} md={3}>
+        <TextField
+          label="State"
+          name="state"
+          value={data.state ?? ""}
+          onChange={handleChange}
+          fullWidth
+          margin="normal"
+          select
+          required
+        >
+          <MenuItem value="">Select</MenuItem>
+          {stateOptions.map((state) => (
+            <MenuItem key={state} value={state}>{state}</MenuItem>
+          ))}
+        </TextField>
+      </Grid>
+      <Grid item xs={12} sm={6} md={3}>
+        <TextField
+          label="District"
+          name="partnerDistrict"
+          value={data.partnerDistrict ?? ""}
+          onChange={handleChange}
+          fullWidth
+          margin="normal"
+          select
+          required
+        >
+          <MenuItem value="">Select</MenuItem>
+          {districtOptions.map((district) => (
+            <MenuItem key={district} value={district}>{district}</MenuItem>
+          ))}
+        </TextField>
+      </Grid>
+      <Grid item xs={12} sm={6} md={3}>
+        <TextField
+          label="City"
+          name="partnerCity"
+          value={data.partnerCity ?? ""}
+          onChange={handleChange}
+          fullWidth
+          margin="dense"
+          required
+        />
+      </Grid>
+      <Grid item xs={12} sm={6} md={3}>
+        <TextField
+          label="Pincode"
+          name="partnerPincode"
+          type="number"
+          value={data.partnerPincode ?? ""}
+          onChange={handleChange}
+          fullWidth
+          margin="dense"
+          inputProps={{ min: 0 }}
+          required
+        />
+      </Grid>
+      <Grid item xs={12} sm={6} md={3}>
+        <TextField
+          label="Address"
+          name="partnerAddress"
+          value={data.partnerAddress ?? ""}
+          onChange={handleChange}
+          fullWidth
+          margin="dense"
+          multiline
+          rows={1}
+          required
+        />
+      </Grid>
+    </>
+  );
+
+  if (locationOnly) {
+    return <Grid container spacing={0.5}>{locationFields}</Grid>;
+  }
+
   return (
     <Box component="form" onSubmit={handleSubmit}>
       <Grid container spacing={0.5} justifyContent="center" className="textField-root">
@@ -305,108 +423,7 @@ export default function PartnerDetails({ data: propData, onChange: propOnChange 
           />
         </Grid> */}
 
-        {/* Location Information */}
-        <Grid item xs={12}>
-          <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mt: 4 }}>
-            Location Information
-          </Typography>
-        </Grid>
-        
-        {/* Location Information Row 1 */}
-        <Grid item xs={12} sm={6} md={3}>
-          <TextField 
-            label="Country" 
-            name="partnerCountry" 
-            value={data.partnerCountry} 
-            onChange={handleChange} 
-            fullWidth 
-            margin="normal" 
-            select
-            required
-          >
-            <MenuItem value="">Select</MenuItem>
-            {countries.map((partnerCountry) => (
-              <MenuItem key={partnerCountry} value={partnerCountry}>{partnerCountry}</MenuItem>
-            ))}
-          </TextField>
-        </Grid>
-        
-        <Grid item xs={12} sm={6} md={3}>
-          <TextField 
-            label="State" 
-            name="state" 
-            value={data.state} 
-            onChange={handleChange} 
-            fullWidth 
-            margin="normal" 
-            select
-            required
-          >
-            <MenuItem value="">Select</MenuItem>
-            {(data.partnerCountry && states[data.partnerCountry] || []).map((state) => (
-              <MenuItem key={state} value={state}>{state}</MenuItem>
-            ))}
-          </TextField>
-        </Grid>
-        
-        <Grid item xs={12} sm={6} md={3}>
-          <TextField 
-            label="District" 
-            name="partnerDistrict" 
-            value={data.partnerDistrict} 
-            onChange={handleChange} 
-            fullWidth 
-            margin="normal" 
-            select
-            required
-          >
-            <MenuItem value="">Select</MenuItem>
-            {(data.state && districts[data.state] || []).map((district) => (
-              <MenuItem key={district} value={district}>{district}</MenuItem>
-            ))}
-          </TextField>
-        </Grid>
-
-        <Grid item xs={12} sm={6} md={3}>
-          <TextField 
-            label="City" 
-            name="partnerCity" 
-            value={data.partnerCity} 
-            onChange={handleChange} 
-            fullWidth 
-            margin="dense" 
-            required
-          />
-        </Grid>
-
-        {/* Location Information Row 2 */}
-        <Grid item xs={12} sm={6} md={3}>
-          <TextField 
-            label="Pincode" 
-            name="partnerPincode" 
-            type="number"
-            value={data.partnerPincode} 
-            onChange={handleChange} 
-            fullWidth 
-            margin="dense"
-            inputProps={{ min: 0 }}
-            required
-          />
-        </Grid>
-
-        <Grid item xs={12} sm={6} md={3}>
-          <TextField 
-            label="Address" 
-            name="partnerAddress" 
-            value={data.partnerAddress} 
-            onChange={handleChange} 
-            fullWidth 
-            margin="dense" 
-            multiline
-            rows={1}
-            required
-          />
-        </Grid>
+        {locationFields}
 
         {msg && (
           <Grid item xs={12}>

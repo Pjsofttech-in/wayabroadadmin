@@ -1,44 +1,29 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Table, message, Modal, Form, Button, List, Typography } from "antd";
-import { DownloadOutlined, FilePdfOutlined, FileWordOutlined, FileImageOutlined, FileOutlined } from '@ant-design/icons';
-import { getAllEnquiries, deleteEnquiry, updateEnquiry } from "./AbroadInquiryService";
-import { getBranchCodeNameMap } from "../../AllLogin/LoginService";
+import { Table, message, Form } from "antd";
+import {
+  getAllEnquiries,
+  getEnquiryRecords,
+  filterEnquiriesByBranchCode,
+  deleteEnquiry,
+  updateEnquiry,
+} from "./AbroadInquiryService";
 import InquiryDetailsModal from "./InquiryDetailsModal";
 import InquiryFilter from "./InquiryFilter";
 import Box from "@mui/material/Box";
+import { Alert, Button } from "@mui/material";
 import { InquiryInfoDailog } from "./InquiryInfoDailog";
 import "../../Common/Design.css";
 import "./InquiryManagementFont.css";
 
-const { Text } = Typography;
-
-const getFileIcon = (fileName) => {
-  const extension = fileName.split('.').pop().toLowerCase();
-  switch(extension) {
-    case 'pdf':
-      return <FilePdfOutlined style={{ color: '#ff4d4f', fontSize: '20px' }} />;
-    case 'doc':
-    case 'docx':
-      return <FileWordOutlined style={{ color: '#1890ff', fontSize: '20px' }} />;
-    case 'jpg':
-    case 'jpeg':
-    case 'png':
-      return <FileImageOutlined style={{ color: '#52c41a', fontSize: '20px' }} />;
-    default:
-      return <FileOutlined style={{ fontSize: '20px' }} />;
-  }
-};
-
 export default function AbroadInquiryList() {
+  const role = sessionStorage.getItem("role");
   const [allFilteredData, setAllFilteredData] = useState([]);
-  const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [loadingBranches, setLoadingBranches] = useState(false);
+  const [loadError, setLoadError] = useState(null);
   const [detailsModalVisible, setDetailsModalVisible] = useState(false);
   const [selectedInquiry, setSelectedInquiry] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
   const [form] = Form.useForm();
-  const [branches, setBranches] = useState([]);
   const [pagination, setPagination] = useState({
     current: 1,
     pageSize: 25,
@@ -61,59 +46,10 @@ export default function AbroadInquiryList() {
     status: null
   });
   
-  const [filteredData, setFilteredData] = useState([]);
   const [search, setSearch] = useState('');
   const [showEditModal, setShowEditModal] = useState(false);
   const [staffOptions, setStaffOptions] = useState([]);
   const [loadingStaff, setLoadingStaff] = useState(false);
-  const [countRefresh, setCountRefresh] = useState(0);
-
-  // Fetch staff options for filtering
-  const fetchStaffOptions = async () => {
-    setLoadingStaff(true);
-    try {
-      const role = sessionStorage.getItem("role");
-      const email = sessionStorage.getItem("email");
-
-      if (role === 'staff') {
-        // For staff users, only show themselves
-        setStaffOptions([{
-          id: email,
-          name: 'Me',
-          email: email
-        }]);
-      } else {
-        // For other roles, fetch staff for the branch
-        let branchCodeToUse = 'All';
-        if (role !== 'superAdmin') {
-          branchCodeToUse = sessionStorage.getItem('branchCode') || 'All';
-        } else if (filters.branchCode) {
-          branchCodeToUse = filters.branchCode;
-        }
-
-        if (branchCodeToUse && branchCodeToUse !== 'All') {
-          const { getAllStaff } = await import("../../Branch/StaffService");
-          const staffList = await getAllStaff(branchCodeToUse);
-          const options = Array.isArray(staffList)
-            ? staffList.map((s) => ({
-                id: s.id,
-                name: s.staffName || s.name || s.fullName || "Unnamed",
-                email: s.staffEmail || s.email,
-                branchCode: s.branchCode
-              }))
-            : [];
-          setStaffOptions(options);
-        } else {
-          setStaffOptions([]);
-        }
-      }
-    } catch (error) {
-      console.error('Error fetching staff options:', error);
-      setStaffOptions([]);
-    } finally {
-      setLoadingStaff(false);
-    }
-  };
 
   // A single source of truth: the role-scoped enquiry collection returned by the
   // existing endpoint. Never overwrite the table from a second filtering request.
@@ -123,9 +59,14 @@ export default function AbroadInquiryList() {
     normalize(record?.[key]) === normalize(value)
   );
 
+  const branchFilteredData = useMemo(
+    () => filterEnquiriesByBranchCode(allFilteredData, role, filters.branchCode),
+    [allFilteredData, filters.branchCode, role],
+  );
+
   const matchingData = useMemo(() => {
     const term = normalize(search);
-    return allFilteredData.filter((item) => {
+    return branchFilteredData.filter((item) => {
       if (term && ![item.name, item.email, item.phone_no].some((value) => normalize(value).includes(term))) return false;
       if (!matches(item, ['country'], filters.country)) return false;
       if (!matches(item, ['city'], filters.city)) return false;
@@ -147,58 +88,65 @@ export default function AbroadInquiryList() {
       if (filters.status && normalizeStatus(item.status) !== normalizeStatus(filters.status)) return false;
       return true;
     });
-  }, [allFilteredData, filters, search]);
+  }, [branchFilteredData, filters, search]);
+
+  const handleFiltersChange = (nextFilters) => {
+    if (nextFilters.branchCode !== filters.branchCode) {
+      setPagination((previous) => ({ ...previous, current: 1 }));
+    }
+    setFilters(nextFilters);
+  };
 
   const handleTableChange = (nextPagination) => {
     setPagination((previous) => ({ ...previous, current: nextPagination.current, pageSize: nextPagination.pageSize }));
   };
 
-  const handleClearFilters = () => {
-    setFilters((previous) => ({
-      country: null,
-      city: null,
-      university: null,
-      college: null,
-      stream: null,
-      branchCode: previous.branchCode,
-      course: null,
-      hasPassport: null,
-      year: null,
-      applyFor: null,
-      staffName: null,
-      status: null
-    }));
-    setSearch('');
-    setPagination((previous) => ({ ...previous, current: 1 }));
-  };
-
   const fetchInquiries = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const role = sessionStorage.getItem('role');
       const email = sessionStorage.getItem('email');
-      if (!role || !email) {
-        message.error('Authentication data missing. Please login again.');
+      if (!role || (role === 'superAdmin' && !email)) {
+        setLoadError({
+          message: 'Authentication data missing. Please login again.',
+          retryable: false,
+        });
         setAllFilteredData([]);
         return;
       }
-      const branchCode = role === 'superAdmin' ? (filters.branchCode || 'All') :
-        (role === 'staff' ? undefined : (sessionStorage.getItem('branchCode') || 'All'));
-      const result = await getAllEnquiries(role, email, branchCode);
-      let records = Array.isArray(result) ? result : (Array.isArray(result?.content) ? result.content : []);
-      if (role === 'staff') {
-        records = records.filter((item) => normalize(item.createdByEmail) === normalize(email) ||
-          normalize(item.email) === normalize(email));
+      const branchCode = role === 'superAdmin'
+        ? undefined
+        : String(sessionStorage.getItem('branchCode') || '').trim();
+      if (role !== 'superAdmin' &&
+          (!branchCode || branchCode.toLowerCase() === 'all')) {
+        setLoadError({
+          message: 'No branch is assigned to this account',
+          retryable: false,
+        });
+        setAllFilteredData([]);
+        return;
       }
+
+      const result = await getAllEnquiries(role, email, branchCode);
+      const records = getEnquiryRecords(result);
       setAllFilteredData(records);
-      setData(records);
       if (!Array.isArray(result) && Array.isArray(result?.content) &&
           Number(result.totalElements) > records.length) {
         console.warn('Inquiry API returned a partial page. Client-side filters and totals cover only returned records.');
       }
     } catch (error) {
-      console.error('Error fetching inquiries:', error);
-      message.error('Failed to fetch inquiries');
+      const responseData = error?.response?.data;
+      setLoadError({
+        message:
+          (typeof responseData === 'string' && responseData) ||
+          responseData?.message ||
+          responseData?.error ||
+          responseData?.detail ||
+          error?.message ||
+          'Failed to fetch inquiries',
+        retryable: error?.code !== 'BRANCH_CODE_REQUIRED',
+      });
       setAllFilteredData([]);
     } finally {
       setLoading(false);
@@ -211,44 +159,43 @@ export default function AbroadInquiryList() {
 
   useEffect(() => {
     fetchInquiries();
-    // Re-fetch only when the backend query scope changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters.branchCode]);
+    // Load the role-scoped collection once; the superAdmin branch filter is client-side.
+  }, []);
 
   useEffect(() => {
-    const fetchBranches = async () => {
-      setLoadingBranches(true);
+    const fetchStaffOptions = async () => {
+      setLoadingStaff(true);
       try {
-        const token = sessionStorage.getItem("authToken");
-        if (!token) {
-          console.error("No authentication token found");
+        const role = sessionStorage.getItem("role");
+        const branchCodeToUse = role === 'superAdmin'
+          ? filters.branchCode || undefined
+          : String(sessionStorage.getItem('branchCode') || '').trim();
+        if (role !== 'superAdmin' &&
+            (!branchCodeToUse || branchCodeToUse.toLowerCase() === 'all')) {
+          setStaffOptions([]);
           return;
         }
-        
-        const branchMap = await getBranchCodeNameMap();
-        if (branchMap && typeof branchMap === 'object') {
-          const branchList = Object.entries(branchMap).map(([code, name]) => ({
-            id: code,
-            code,
-            name
-          }));
-          setBranches(branchList);
-        }
+        const { getAllStaff } = await import("../../Branch/StaffService");
+        const staffList = await getAllStaff(branchCodeToUse);
+        const options = Array.isArray(staffList)
+          ? staffList.map((staff) => ({
+              id: staff.id,
+              name: staff.staffName || staff.name || staff.fullName || "",
+              email: staff.staffEmail || staff.email,
+              branchCode: staff.branchCode
+            }))
+          : [];
+        setStaffOptions(options);
       } catch (error) {
-        console.error('Error fetching branches:', error);
-        // Don't show error message if it's just a missing token
-        if (!error.message.includes('token')) {
-          message.error('Failed to load branch data');
-        }
+        console.error('Failed to fetch staff options:', error);
+        setStaffOptions([]);
       } finally {
-        setLoadingBranches(false);
+        setLoadingStaff(false);
       }
     };
 
-    fetchBranches();
     fetchStaffOptions();
-    // eslint-disable-next-line
-  }, []);
+  }, [filters.branchCode]);
 
   const handleNameClick = (record) => {
     setSelectedInquiry(record);
@@ -269,64 +216,36 @@ export default function AbroadInquiryList() {
     setIsEditing(false);
   };
 
-  const showDocumentsModal = (documents) => {
-    // Convert document URLs to proper format for display
-    const formattedDocuments = documents.map((doc, index) => ({
-      url: doc,
-      name: doc ? doc.split('/').pop() : `Document ${index + 1}`,
-      type: doc ? doc.split('.').pop().toLowerCase() : 'unknown'
-    }));
-    setCurrentDocuments(formattedDocuments);
-    setDocumentsModalVisible(true);
-  };
-
-  const handleDownload = (url) => {
-    if (url) {
-    window.open(url, '_blank');
-    }
-  };
-
   const handleDetailsUpdate = async (values) => {
-    try {
-      const role = sessionStorage.getItem("role");
-      const email = sessionStorage.getItem("email");
-      
-      // Update in the backend
-      const updatedInquiry = await updateEnquiry(selectedInquiry.id, values, null, role, email);
-      
-      // Update the UI state
-      setData(prev =>
-        prev.map(item =>
-          item.id === selectedInquiry.id ? { ...item, ...values } : item
-        )
-      );
-      
-      setAllFilteredData(prev =>
-        prev.map(item =>
-          item.id === selectedInquiry.id ? { ...item, ...values } : item
-        )
-      );
-      
-      setCountRefresh((v) => v + 1);
-      message.success("Enquiry updated");
-      setDetailsModalVisible(false);
-      setSelectedInquiry(prev => ({
-        ...prev,
-        ...values
-      }));
-      setIsEditing(false);
-    } catch (error) {
-      console.error('Error updating enquiry:', error);
-      message.error("Update failed");
-    }
+    const role = sessionStorage.getItem("role");
+    const email = sessionStorage.getItem("email");
+
+    await updateEnquiry(selectedInquiry.id, values, null, role, email);
+
+    setAllFilteredData(prev =>
+      prev.map(item =>
+        item.id === selectedInquiry.id ? { ...item, ...values } : item
+      )
+    );
+
+    setDetailsModalVisible(false);
+    setSelectedInquiry(prev => ({
+      ...prev,
+      ...values
+    }));
+    setIsEditing(false);
   };
 
   const handleDetailsDelete = async () => {
     const role = sessionStorage.getItem("role");
     const email = sessionStorage.getItem("email");
+    if (role === 'staff') {
+      message.error('Staff cannot delete inquiries');
+      return;
+    }
+
     try {
       await deleteEnquiry(selectedInquiry.id, role, email);
-      setCountRefresh((v) => v + 1);
       message.success("Enquiry deleted");
       setDetailsModalVisible(false);
       setSelectedInquiry(null);
@@ -337,52 +256,15 @@ export default function AbroadInquiryList() {
     }
   };
 
-  // Update status in the table when changed from follow-up modal
-  const handleStatusChange = async (newStatus) => {
+  // Follow-up saves the status; keep the local inquiry views in sync without another write.
+  const handleStatusChange = (newStatus) => {
     if (!selectedInquiry) return;
-    
-    try {
-      const role = sessionStorage.getItem("role");
-      const email = sessionStorage.getItem("email");
-      
-      // Ensure the status is in the correct format (lowercase, no spaces)
-      const formattedStatus = newStatus.toLowerCase().replace(/\s+/g, '_');
-      
-      // Update the status in the backend
-      await updateEnquiry(selectedInquiry.id, { status: formattedStatus }, null, role, email);
-      
-      // Create an updated inquiry object with the new status
-      const updatedInquiry = {
-        ...selectedInquiry,
-        status: formattedStatus
-      };
-      
-      // Update the UI state
-      setData(prev =>
-        prev.map(item =>
-          item.id === selectedInquiry.id ? updatedInquiry : item
-        )
-      );
-      
-      setAllFilteredData(prev =>
-        prev.map(item =>
-          item.id === selectedInquiry.id ? updatedInquiry : item
-        )
-      );
-      
-      // Update the selectedInquiry to reflect the change
-      setSelectedInquiry(updatedInquiry);
-      
-      setCountRefresh((v) => v + 1);
-      message.success('Status updated successfully');
-    } catch (error) {
-      console.error('Error updating status:', error);
-      message.error('Failed to update status');
-    }
+    const updatedInquiry = { ...selectedInquiry, status: newStatus };
+    setAllFilteredData((previous) => previous.map((item) =>
+      item.id === selectedInquiry.id ? updatedInquiry : item
+    ));
+    setSelectedInquiry(updatedInquiry);
   };
-
-  const [documentsModalVisible, setDocumentsModalVisible] = useState(false);
-  const [currentDocuments, setCurrentDocuments] = useState([]);
 
   // Helper function to get unique values from an array of objects by key
   const getUnique = (data, key) => {
@@ -406,33 +288,33 @@ export default function AbroadInquiryList() {
   };
 
 
-  // Helper function to get staff name from email
-  const getStaffNameFromEmail = (record) => {
-    // First check if staffName is already available
-    if (record.staffName) {
-      return record.staffName;
-    }
-    
+  const isCreatedBySuperAdmin = (record) => {
+    const role = normalize(record.role);
+    if (role) return role === 'superadmin';
 
-    // Look for staff name using email fields from staffOptions
-    const emailToCheck = record.staff_email || record.staffEmail || record.createdByEmail;
-
-    if (emailToCheck && staffOptions.length > 0) {
-      const staff = staffOptions.find(s => s.email === emailToCheck);
-      if (staff && staff.name) {
-        return staff.name;
-      }
-    }
-
-    // Fallback to email if no name found
-    return emailToCheck || '-';
+    const createdByEmail = String(record.createdByEmail || '').trim();
+    const branchCode = String(record.branchCode || '').trim();
+    return Boolean(createdByEmail && !branchCode);
   };
 
-  // Helper function to get branch name by code
-  const getBranchName = (branchCode) => {
-    if (!branchCode) return '';
-    const branch = branches.find(b => b.code === branchCode);
-    return branch ? branch.name : branchCode;
+  // Helper function to get staff name from email
+  const getStaffNameFromEmail = (record) => {
+    const staffName = String(record.staffName || '').trim();
+    if (staffName && !staffName.includes('@')) {
+      return staffName;
+    }
+
+    const emailToCheck = staffName || record.staff_email || record.staffEmail || record.createdByEmail;
+    if (!emailToCheck) return '-';
+
+    const staff = staffOptions.find((option) =>
+      normalize(option.email) === normalize(emailToCheck)
+    );
+    const matchedName = String(staff?.name || '').trim();
+
+    if (matchedName && !matchedName.includes('@')) return matchedName;
+
+    return isCreatedBySuperAdmin(record) ? 'Admin' : '-';
   };
 
   const columns = [
@@ -441,9 +323,16 @@ export default function AbroadInquiryList() {
       title: "Name",
       dataIndex: "name",
       key: "name",
+      fixed: "left",
+      width: 190,
       render: (_, record) => (
-        <a onClick={() => handleNameClick(record)}>{record.name || "-"}</a>
-      )
+        <a
+          className="inquiry-name-link"
+          onClick={() => handleNameClick(record)}
+        >
+          {record.name || "-"}
+        </a>
+      ),
     },
 
     // 2. Phone
@@ -451,7 +340,8 @@ export default function AbroadInquiryList() {
       title: "Phone",
       dataIndex: "phone_no",
       key: "phone_no",
-      render: (value) => value ?? "-"
+      width: 130,
+      render: (value) => value ?? "-",
     },
 
     // 3. Email
@@ -459,7 +349,8 @@ export default function AbroadInquiryList() {
       title: "Email",
       dataIndex: "email",
       key: "email",
-      render: (value) => value || "-"
+      width: 220,
+      render: (value) => value || "-",
     },
 
     // 4. Inquiry Date
@@ -467,7 +358,8 @@ export default function AbroadInquiryList() {
       title: "Inquiry Date",
       dataIndex: "enquiry_date",
       key: "enquiry_date",
-      render: (value) => value || "-"
+      width: 145,
+      render: (value) => value || "-",
     },
 
     // 5. Apply For
@@ -475,7 +367,8 @@ export default function AbroadInquiryList() {
       title: "Apply For",
       dataIndex: "applyFor",
       key: "applyFor",
-      render: (value) => value || "-"
+      width: 145,
+      render: (value) => value || "-",
     },
 
     // 6. Stream
@@ -483,7 +376,8 @@ export default function AbroadInquiryList() {
       title: "Stream",
       dataIndex: "stream",
       key: "stream",
-      render: (value) => value || "-"
+      width: 135,
+      render: (value) => value || "-",
     },
 
     // 7. Course
@@ -491,7 +385,8 @@ export default function AbroadInquiryList() {
       title: "Course",
       dataIndex: "courseName",
       key: "courseName",
-      render: (value, record) => value || record.course || "-"
+      width: 165,
+      render: (value, record) => value || record.course || "-",
     },
 
     // 8. Country
@@ -499,7 +394,8 @@ export default function AbroadInquiryList() {
       title: "Country",
       dataIndex: "country",
       key: "country",
-      render: (value) => value || "-"
+      width: 150,
+      render: (value) => value || "-",
     },
 
     // 9. University
@@ -507,7 +403,8 @@ export default function AbroadInquiryList() {
       title: "University",
       dataIndex: "university",
       key: "university",
-      render: (value) => value || "-"
+      width: 200,
+      render: (value) => value || "-",
     },
 
     // 10. Status — moved into the former Staff Name column position
@@ -515,27 +412,27 @@ export default function AbroadInquiryList() {
       title: "Status", 
       dataIndex: "status", 
       key: "status",
+      width: 190,
       render: (_, record) => {
         const statusConfig = {
-          'pending': { color: 'green', text: 'INTERESTED' },
-          'approved': { color: 'red', text: 'NOT INTERESTED' },
-          'connecting': { color: 'orange', text: 'CONNECTING' },
-          'ringing': { color: 'gold', text: 'RINGING / SWITCH OFF' },
-          'callback': { color: 'lightgreen', text: 'CALL BACK' },
-          'call_back': { color: 'lightgreen', text: 'CALL BACK' },
-          'call-back': { color: 'lightgreen', text: 'CALL BACK' },
+          'pending': { color: '#2f8062', text: 'INTERESTED' },
+          'approved': { color: '#bd6262', text: 'NOT INTERESTED' },
+          'connecting': { color: '#b77b38', text: 'CONNECTING' },
+          'ringing': { color: '#d6a600', text: 'RINGING / SWITCH OFF' },
+          'callback': { color: '#478d79', text: 'CALL BACK' },
+          'call_back': { color: '#478d79', text: 'CALL BACK' },
+          'call-back': { color: '#478d79', text: 'CALL BACK' },
           'success': { color: '#52c41a', text: 'SUCCESS' },
-          'not_interested': { color: 'red', text: 'NOT INTERESTED' },
-          'notInterested': { color: 'red', text: 'NOT INTERESTED' },
-          'Interested': { color: 'green', text: 'INTERESTED' },
+          'not_interested': { color: '#bd6262', text: 'NOT INTERESTED' },
+          'notInterested': { color: '#bd6262', text: 'NOT INTERESTED' },
+          'Interested': { color: '#2f8062', text: 'INTERESTED' },
           'contacted': { color: '#722ed1', text: 'CONTACTED' },
           'follow_up': { color: '#fa8c16', text: 'FOLLOW UP' },
           'converted': { color: '#13c2c2', text: 'CONVERTED' },
-          'office_visit': { color: '#purple', text: 'OFFICE VISIT' },
-          // 'office_Visit': { color: '#purple', text: 'OFFICE VISIT' },
-          'processing': { color: 'blue', text: 'PROCESSING' },
-          'application': { color: 'maroon', text: 'APPLICATION' },
-          'CNI': { color: 'pink', text: 'CNI' }   
+          'office_visit': { color: '#8565a7', text: 'OFFICE VISIT' },
+          'processing': { color: '#4779ad', text: 'PROCESSING' },
+          'application': { color: '#a65c77', text: 'APPLICATION' },
+          'CNI': { color: '#947a91', text: 'CNI' }
           
         };
 
@@ -549,31 +446,16 @@ export default function AbroadInquiryList() {
         };
 
         return (
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            padding: '4px 12px',
-            borderRadius: '4px',
-            backgroundColor: `${config.color}1a`,
-            border: `1px solid ${config.color}`,
-            color: config.color,
-            fontWeight: 600,
-            fontSize: '12px',
-            textTransform: 'uppercase',
-            whiteSpace: 'nowrap',
-            letterSpacing: '0.5px'
-          }}>
-            <span style={{
-              display: 'inline-block',
-              width: '8px',
-              height: '8px',
-              borderRadius: '50%',
-              backgroundColor: config.color,
-              marginRight: '8px',
-              flexShrink: 0
-            }} />
+          <span
+            className="inquiry-status-chip"
+            style={{
+              backgroundColor: `${config.color}18`,
+              borderColor: `${config.color}66`,
+              color: config.color,
+            }}
+          >
             {config.text}
-          </div>
+          </span>
         );
       }
     },
@@ -583,13 +465,15 @@ export default function AbroadInquiryList() {
       title: "Remark",
       dataIndex: "remark",
       key: "remark",
-      render: (value) => value || "-"
+      width: 240,
+      render: (value) => value || "-",
     },
 
     // 12. Staff Name
     {
       title: "Staff Name",
       key: "staffName",
+      width: 170,
       render: (_, record) => getStaffNameFromEmail(record) || "-"
     },
 
@@ -597,7 +481,9 @@ export default function AbroadInquiryList() {
     {
       title: "Branch",
       key: "branch",
-      render: (_, record) => getBranchName(record.branchCode) || "-"
+      width: 120,
+      render: (_, record) =>
+        record.branchCode || (isCreatedBySuperAdmin(record) ? "Admin" : "-")
     },
 
     // 14. Year: intended study/travel year (API field: year), not passoutYear
@@ -605,50 +491,51 @@ export default function AbroadInquiryList() {
       title: "Year",
       dataIndex: "year",
       key: "year",
+      width: 100,
       render: (value) => value || "-"
     }
   ];
-
-  // Log pagination state
-  useEffect(() => {
-    console.log('Pagination state:', {
-      current: pagination.current,
-      pageSize: pagination.pageSize,
-      total: pagination.total
-    });
-  }, [pagination]);
-
-  // Check if any filters are active
-  const isFilterActive = Object.values(filters).some(filter => 
-    filter !== null && filter !== undefined && filter !== ''
-  );
-
-  // Get the count of filtered records
-  const filteredCount = matchingData.length;
 
   return (
     <div className="inquiry-management-page" style={{ paddingTop: 'clamp(12px, 1.25vw, 20px)' }}>
       <InquiryFilter
         filters={filters}
-        onChange={setFilters}
+        onChange={handleFiltersChange}
         search={search}
         setSearch={setSearch}
         onFilterChange={() => {}}
-        data={Array.isArray(allFilteredData) ? allFilteredData : []}
-        countries={getUnique(Array.isArray(allFilteredData) ? allFilteredData : [], "country")}
-        cities={getUnique(Array.isArray(allFilteredData) ? allFilteredData : [], "city")}
-        universities={getUnique(Array.isArray(allFilteredData) ? allFilteredData : [], "university")}
-        colleges={getUnique(Array.isArray(allFilteredData) ? allFilteredData : [], "collage").concat(getUnique(allFilteredData, "college")).filter((v, i, a) => a.indexOf(v) === i)}
-        streams={getUnique(Array.isArray(allFilteredData) ? allFilteredData : [], "stream")}
-        branches={Array.isArray(branches) ? branches : []}
-        courses={getUnique(allFilteredData, "course").concat(getUnique(allFilteredData, "courseName")).filter((v, i, a) => a.indexOf(v) === i)}
-        role={sessionStorage.getItem("role")}
+        data={branchFilteredData}
+        countries={getUnique(branchFilteredData, "country")}
+        cities={getUnique(branchFilteredData, "city")}
+        universities={getUnique(branchFilteredData, "university")}
+        colleges={getUnique(branchFilteredData, "collage").concat(getUnique(branchFilteredData, "college")).filter((v, i, a) => a.indexOf(v) === i)}
+        streams={getUnique(branchFilteredData, "stream")}
+        courses={getUnique(branchFilteredData, "course").concat(getUnique(branchFilteredData, "courseName")).filter((v, i, a) => a.indexOf(v) === i)}
+        role={role}
         email={sessionStorage.getItem("email")}
-        years={getUnique(allFilteredData, "passoutYear").concat(getUnique(allFilteredData, "year")).filter((v, i, a) => a.indexOf(v) === i)}
+        years={getUnique(branchFilteredData, "passoutYear").concat(getUnique(branchFilteredData, "year")).filter((v, i, a) => a.indexOf(v) === i)}
         staffOptions={staffOptions}
-        refreshTrigger={countRefresh}
         loadingStaff={loadingStaff}
       />
+      {loadError && (
+        <Alert
+          severity={loadError.retryable ? "error" : "warning"}
+          sx={{ mb: 1.5 }}
+          action={
+            loadError.retryable ? (
+              <Button
+                color="inherit"
+                size="small"
+                onClick={fetchInquiries}
+              >
+                Retry
+              </Button>
+            ) : null
+          }
+        >
+          {loadError.message}
+        </Alert>
+      )}
 {/* Record count and filter match info */}
 <div
   style={{
@@ -745,6 +632,7 @@ export default function AbroadInquiryList() {
       onUpdate={handleDetailsUpdate}
       onDelete={handleDetailsDelete}
       onStatusChange={handleStatusChange} // Pass the handler to the modal
+      onRefresh={fetchInquiries}
     />
     <InquiryDetailsModal
       visible={showEditModal}
@@ -754,60 +642,23 @@ export default function AbroadInquiryList() {
       isEditing={isEditing}
       setIsEditing={setIsEditing}
       onUpdate={handleDetailsUpdate}
-      onDelete={handleDetailsDelete}
+      onDelete={sessionStorage.getItem('role') === 'staff' ? undefined : handleDetailsDelete}
     />
 
-    <Modal
-      title="Uploaded Documents"
-      visible={documentsModalVisible}
-      onCancel={() => setDocumentsModalVisible(false)}
-      footer={[
-        <Button key="close" onClick={() => setDocumentsModalVisible(false)}>
-          Close
-        </Button>
-      ]}
-      width={600}
-    >
-      <List
-        itemLayout="horizontal"
-        dataSource={currentDocuments}
-        renderItem={(doc) => (
-          <List.Item
-            actions={[
-              <Button 
-                type="link" 
-                icon={<DownloadOutlined />} 
-                onClick={() => handleDownload(doc.url)}
-              >
-                Download
-              </Button>
-            ]}
-          >
-            <List.Item.Meta
-              avatar={getFileIcon(doc.name)}
-              title={
-                <a href={doc.url} target="_blank" rel="noopener noreferrer">
-                  {doc.name}
-                </a>
-              }
-              description={
-                <Text type="secondary" ellipsis>
-                  {doc.url}
-                </Text>
-              }
-            />
-          </List.Item>
-        )}
-      />
-    </Modal>
       <style>{`
         .way-inquiry-table .ant-table-thead > tr > th { background: #f7f9fc; color: #334155; font-weight: 650; border-bottom: 1px solid #dce3eb; }
         .way-inquiry-table .ant-table-tbody > tr > td { border-bottom-color: #edf0f4; }
         .way-inquiry-table .ant-table-tbody > tr:hover > td { background: #f8fbff !important; }
-        .way-inquiry-table { width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+        .way-inquiry-table { width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
         .way-inquiry-table .ant-table-wrapper, .way-inquiry-table .ant-spin-nested-loading { min-width: 0; }
         .way-inquiry-table .ant-table { border-radius: 8px; overflow: hidden; }
         .way-inquiry-table .ant-table-cell { overflow-wrap: anywhere; }
+        .way-inquiry-table .ant-table-cell-fix-left { background: #fff; }
+        .way-inquiry-table .ant-table-thead .ant-table-cell-fix-left { background: #f7f9fc; }
+        .way-inquiry-table .ant-table-tbody > tr:hover > .ant-table-cell-fix-left { background: #f8fbff !important; }
+        .way-inquiry-table .inquiry-name-link { color: #1769aa; font-weight: 600; text-decoration: none; }
+        .way-inquiry-table .inquiry-name-link:hover { text-decoration: underline; }
+        .way-inquiry-table .inquiry-status-chip { display: inline-block; max-width: 100%; padding: 3px 9px; border: 1px solid; border-radius: 999px; font-size: 11px; font-weight: 650; line-height: 1.4; letter-spacing: 0.02em; text-align: center; overflow-wrap: anywhere; }
         .way-inquiry-table .ant-pagination { display: flex; flex-wrap: wrap; gap: 6px; }
         @media (max-width: 600px) {
           .way-inquiry-table .ant-table { font-size: 12px; }

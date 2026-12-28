@@ -11,7 +11,10 @@
 import axiosInstance from "../Common/axiosConfig";
 import { fetchInquiryStats, fetchStatusWiseCount } from "./dashboardService";
 import { cachedGet } from "../ScholarShip/referenceCache";
-import { getAllEnquiries } from "../InquiryManagement/Pages/AbroadInquiryService";
+import {
+  getAllEnquiries,
+  getEnquiryRecords,
+} from "../InquiryManagement/Pages/AbroadInquiryService";
 import { getRegistrations } from "../Register/ReistrationServices";
 import {
   getAllContactUs,
@@ -35,7 +38,7 @@ import { getAllScholarships } from "../ScholarShip/ScholarShipServices";
 export const getSessionUser = () => ({
   role: sessionStorage.getItem("role") || "",
   email: sessionStorage.getItem("email") || "",
-  branchCode: sessionStorage.getItem("branchCode") || "",
+  branchCode: String(sessionStorage.getItem("branchCode") || "").trim(),
 });
 
 // Same role names the sidebar uses (SidebarNavigation.jsx).
@@ -107,9 +110,11 @@ const shared = (key, fetcher) => cachedGet(key, fetcher, 0);
 /* Shared raw lists (each endpoint is requested once)                  */
 /* ------------------------------------------------------------------ */
 
-// GET /getAllEnquiries?role&email  -> role-scoped by the backend.
-export const loadEnquiryList = ({ role, email }) =>
-  shared(`dash:enquiries|${role}|${email}`, async () => asArray(await getAllEnquiries(role, email)));
+// Inquiry lists use the same role/branch scope as the Inquiry List page.
+export const loadEnquiryList = ({ role, email, branchCode }) =>
+  shared(`dash:enquiries|${role}|${email}|${branchCode || ""}`, async () =>
+    getEnquiryRecords(await getAllEnquiries(role, email, branchCode))
+  );
 
 // Role-based endpoint choice is the same one ApplicationDashboard uses.
 export const loadApplicationList = ({ role, email, branchCode }) =>

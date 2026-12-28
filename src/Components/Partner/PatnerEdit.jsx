@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { partnerService } from './partnerService';
+import { partnerService, PARTNER_DOCUMENT_FIELDS } from './partnerService';
 import AlertService from '../Common/AlertService';
 import LoadingOverlay from '../Common/LoadingOverlay';
 import {
@@ -7,10 +7,8 @@ import {
   Button,
   Typography,
   Grid,
+  Link,
   TextField,
-  FormControl,
-  InputLabel,
-  Select,
   MenuItem,
   Card,
   CardContent,
@@ -22,6 +20,15 @@ import {
   useTheme,
   useMediaQuery
 } from "@mui/material";
+import PartnerDetails from "./PartnerDetails";
+import {
+  PARTNER_CONTRACT_TYPES,
+  PARTNER_INSTITUTE_TYPES,
+  PARTNER_STATUS_OPTIONS,
+  includeCurrentOption,
+  includeCurrentString,
+  mapConductedByOptions,
+} from "./partnerOptions";
 
 
 
@@ -33,15 +40,7 @@ const PatnerEdit = ({ open = true, partnerId, onClose, onUpdate }) => {
   const [files, setFiles] = useState({});
   const [existingFiles, setExistingFiles] = useState({});
   
-  // Dynamic dropdown options
-  const [countries, setCountries] = useState([]);
-  const [states, setStates] = useState([]);
-  const [cities, setCities] = useState([]);
-  const [universities, setUniversities] = useState([]);
-  const [instituteTypes, setInstituteTypes] = useState([]);
-  const [contractTypes, setContractTypes] = useState([]);
   const [conductedByOptions, setConductedByOptions] = useState([]);
-  const [statusOptions, setStatusOptions] = useState([]);
   const [formData, setFormData] = useState({
     businessName: "",
     partnerName: "",
@@ -73,75 +72,8 @@ const PatnerEdit = ({ open = true, partnerId, onClose, onUpdate }) => {
   // Fetch dropdown data
   const fetchDropdownData = async () => {
     try {
-      // Fetch countries
-      const countriesResponse = await partnerService.getAllCountries();
-      setCountries(countriesResponse || []);
-
-      // Fetch states
-      const statesResponse = await partnerService.getAllStates();
-      setStates(statesResponse || []);
-
-      // Fetch cities
-      const citiesResponse = await partnerService.getAllCities();
-      setCities(citiesResponse || []);
-
-      // Fetch universities
-      const universitiesResponse = await partnerService.getAllUniversities();
-      setUniversities(universitiesResponse || []);
-
-        // Use static institute types (same as AddPartner.jsx)
-  setInstituteTypes([
-    { id: 1, name: "Private" },
-    { id: 2, name: "Government" },
-    { id: 3, name: "Deemed University" },
-    { id: 4, name: "College" },
-    { id: 5, name: "Agency" },
-    { id: 6, name: "German classes" },
-    { id: 7, name: "French classes" },
-    { id: 8, name: "Neet classes" },
-    { id: 9, name: "JEE classes" },
-    { id: 10, name: "ILETS / TOEFL classes" },
-    { id: 11, name: "Other" }
-  ]);
-
-        // Use static contract types (same as AddPartner.jsx)
-  setContractTypes([
-    { id: 1, name: "Partner Uni (In)" },
-    { id: 2, name: "Partner Uni (MH)" },
-    { id: 3, name: "Partner Uni (Ab)" },
-    { id: 4, name: "Partner Collage (In)" },
-    { id: 5, name: "Partner Collage (MH)" },
-    { id: 6, name: "Partner Collage (Ab)" },
-    { id: 7, name: "Partner Agency (In)" },
-    { id: 8, name: "Partner Agency (Ab)" },
-    { id: 9, name: "Partner Agency (Both)" },
-    { id: 10, name: "Our Franchise (In)" },
-    { id: 11, name: "Our Franchise (Ab)" },
-    { id: 12, name: "Individual Partner" },
-    { id: 13, name: "Partner/Franchise" },
-    { id: 14, name: "Partner Classes" }
-  ]);
-
-      // Fetch conducted by options - using same logic as AddPartner
-      const data = await partnerService.getConductedByOptions();
-      console.log('Conducted By API response:', data);
-      // Transform the data to match the expected format (same as InstituteDetails.jsx)
-      const options = data.map(item => ({
-        value: item.conductBy || item.name || item.conductedBy || '',
-        label: item.conductBy || item.name || item.conductedBy || ''
-      }));
-      console.log('Transformed conducted by options:', options);
-      setConductedByOptions(options);
-
-        // Use static status options (same as AddPartner.jsx)
-  setStatusOptions([
-    { id: 1, name: "Interested" },
-    { id: 2, name: "Not Interested" },
-    { id: 3, name: "Meeting Scheduled" },
-    { id: 4, name: "Onboard" },
-    { id: 5, name: "Ringing" }
-  ]);
-
+      const options = await partnerService.getConductedByOptions();
+      setConductedByOptions(mapConductedByOptions(options));
     } catch (error) {
       console.error("Error fetching dropdown data:", error);
     }
@@ -167,31 +99,31 @@ const PatnerEdit = ({ open = true, partnerId, onClose, onUpdate }) => {
         
         // Update form data with fetched partner data
         setFormData({
-          businessName: partnerData.businessName || "",
-          partnerName: partnerData.partnerName || "",
-          partnerContact: partnerData.partnerContact || "",
-          partnerEmail: partnerData.partnerEmail || "",
-          partnerAddress: partnerData.partnerAddress || "",
-          partnerCountry: partnerData.partnerCountry || "",
-          partnerCity: partnerData.partnerCity || "",
-          partnerDistrict: partnerData.partnerDistrict || "",
-          partnerPincode: partnerData.partnerPincode || "",
-          state: partnerData.state || "",
-          status: partnerData.status || "pending",
-          conductedBy: partnerData.conductedBy || "Web",
-          contractType: partnerData.contractType || "",
-          instituteType: partnerData.instituteType || "",
-          university: partnerData.university || "",
-          commissionPercent: partnerData.commissionPercent || "",
-          remark: partnerData.remark || "",
-          designation: partnerData.designation || "",
-          mobileNo: partnerData.mobileNo || "",
-          contractPdf: partnerData.contractPdf || "",
-          commissionPdf: partnerData.commissionPdf || "",
-          panPdf: partnerData.panPdf || "",
-          gstPdf: partnerData.gstPdf || "",
-          createdByEmail: partnerData.createdByEmail || sessionStorage.getItem('email') || '',
-          role: partnerData.role || "partner"
+          businessName: partnerData.businessName,
+          partnerName: partnerData.partnerName,
+          partnerContact: partnerData.partnerContact,
+          partnerEmail: partnerData.partnerEmail,
+          partnerAddress: partnerData.partnerAddress,
+          partnerCountry: partnerData.partnerCountry,
+          partnerCity: partnerData.partnerCity,
+          partnerDistrict: partnerData.partnerDistrict,
+          partnerPincode: partnerData.partnerPincode,
+          state: partnerData.state,
+          status: partnerData.status,
+          conductedBy: partnerData.conductedBy,
+          contractType: partnerData.contractType,
+          instituteType: partnerData.instituteType,
+          university: partnerData.university,
+          commissionPercent: partnerData.commissionPercent,
+          remark: partnerData.remark,
+          designation: partnerData.designation,
+          mobileNo: partnerData.mobileNo,
+          contractPdf: partnerData.contractPdf,
+          commissionPdf: partnerData.commissionPdf,
+          panPdf: partnerData.panPdf,
+          gstPdf: partnerData.gstPdf,
+          createdByEmail: partnerData.createdByEmail,
+          role: partnerData.role
         });
 
         // Set existing files for display
@@ -214,32 +146,29 @@ const PatnerEdit = ({ open = true, partnerId, onClose, onUpdate }) => {
   }, [partnerId]);
 
   const handleSubmit = async () => {
+    const hasNewDocuments = PARTNER_DOCUMENT_FIELDS.some((field) => files[field]);
+    const missingDocuments = PARTNER_DOCUMENT_FIELDS.filter((field) => !files[field]);
+    if (hasNewDocuments && missingDocuments.length > 0) {
+      await AlertService.error("Select all four documents to replace the partner's documents.");
+      return;
+    }
+
+    let partnerUpdated = false;
     try {
       setLoading(true);
       
-      const partnerData = {
-        ...formData,
-        conductedBy: !formData.conductedBy ? 'Web' : (formData.conductedBy === 'web' ? 'Web' : formData.conductedBy),
-        role: formData.role || "partner"
-      };
+      const partnerData = { ...formData };
       
       // Update the partner first
       const role = sessionStorage.getItem('role') || '';
       const email = sessionStorage.getItem('email') || '';
       const updatedPartner = await partnerService.updatePartner(partnerId, partnerData, role, email);
+      partnerUpdated = true;
       
-      // If there are new files to upload, do it after updating the partner
-      if (Object.keys(files).length > 0) {
-        const documentData = {
-          contractPdf: files.contractPdf,
-          commissionAgreementPdf: files.commissionPdf,
-          panCard: files.panPdf,
-          gstCertificate: files.gstPdf
-        };
-        
+      if (hasNewDocuments) {
         await partnerService.uploadPartnerDocuments(
           partnerId,
-          documentData,
+          files,
           role,
           email
         );
@@ -260,7 +189,10 @@ const PatnerEdit = ({ open = true, partnerId, onClose, onUpdate }) => {
       
     } catch (error) {
       console.error("Error updating partner:", error);
-      AlertService.error(error.response?.data?.message || "Error updating partner. Please try again.");
+      const message = error.response?.data?.message || error.message || "Please try again.";
+      AlertService.error(partnerUpdated
+        ? `Partner details were saved, but document upload failed. ${message}`
+        : `Error updating partner. ${message}`);
     } finally {
       setLoading(false);
     }
@@ -347,7 +279,7 @@ const PatnerEdit = ({ open = true, partnerId, onClose, onUpdate }) => {
                         fullWidth
                         label="Business Name"
                         name="businessName"
-                        value={formData.businessName}
+                        value={formData.businessName ?? ""}
                         onChange={handleChange}
                       />
                     </Grid>
@@ -356,7 +288,7 @@ const PatnerEdit = ({ open = true, partnerId, onClose, onUpdate }) => {
                         fullWidth
                         label="Partner Name"
                         name="partnerName"
-                        value={formData.partnerName}
+                        value={formData.partnerName ?? ""}
                         onChange={handleChange}
                       />
                     </Grid>
@@ -365,7 +297,7 @@ const PatnerEdit = ({ open = true, partnerId, onClose, onUpdate }) => {
                         fullWidth
                         label="Partner Contact"
                         name="partnerContact"
-                        value={formData.partnerContact}
+                        value={formData.partnerContact ?? ""}
                         onChange={handleChange}
                       />
                     </Grid>
@@ -374,7 +306,7 @@ const PatnerEdit = ({ open = true, partnerId, onClose, onUpdate }) => {
                         fullWidth
                         label="Partner Email"
                         name="partnerEmail"
-                        value={formData.partnerEmail}
+                        value={formData.partnerEmail ?? ""}
                         onChange={handleChange}
                       />
                     </Grid>
@@ -383,101 +315,38 @@ const PatnerEdit = ({ open = true, partnerId, onClose, onUpdate }) => {
                         fullWidth
                         label="Partner Address"
                         name="partnerAddress"
-                        value={formData.partnerAddress}
+                        value={formData.partnerAddress ?? ""}
                         onChange={handleChange}
                         multiline
                         rows={3}
                       />
                     </Grid>
-                    <Grid item xs={12} sm={6}>
-                      <FormControl fullWidth>
-                        <InputLabel>Country</InputLabel>
-                        <Select
-                          name="partnerCountry"
-                          value={formData.partnerCountry}
-                          onChange={handleChange}
-                          label="Country"
-                        >
-                          <MenuItem value="">Select Country</MenuItem>
-                          {countries.map((country) => (
-                            <MenuItem key={country.id} value={country.name}>
-                              {country.name}
-                            </MenuItem>
-                          ))}
-                        </Select>
-                      </FormControl>
-                    </Grid>
-                    <Grid item xs={12} sm={6}>
-                      <FormControl fullWidth>
-                        <InputLabel>City</InputLabel>
-                        <Select
-                          name="partnerCity"
-                          value={formData.partnerCity}
-                          onChange={handleChange}
-                          label="City"
-                        >
-                          <MenuItem value="">Select City</MenuItem>
-                          {cities.map((city) => (
-                            <MenuItem key={city.id} value={city.name}>
-                              {city.name}
-                            </MenuItem>
-                          ))}
-                        </Select>
-                      </FormControl>
-                    </Grid>
                     <Grid item xs={12}>
-                      <TextField
-                        fullWidth
-                        label="District"
-                        name="partnerDistrict"
-                        value={formData.partnerDistrict}
+                      <PartnerDetails
+                        data={formData}
                         onChange={handleChange}
+                        locationOnly
                       />
                     </Grid>
                     <Grid item xs={12}>
                       <TextField
                         fullWidth
-                        label="Pincode"
-                        name="partnerPincode"
-                        value={formData.partnerPincode}
+                        select
+                        label="Status"
+                        name="status"
+                        value={formData.status ?? ""}
                         onChange={handleChange}
-                      />
-                    </Grid>
-                    <Grid item xs={12} sm={6}>
-                      <FormControl fullWidth>
-                        <InputLabel>State</InputLabel>
-                        <Select
-                          name="state"
-                          value={formData.state}
-                          onChange={handleChange}
-                          label="State"
-                        >
-                          <MenuItem value="">Select State</MenuItem>
-                          {states.map((state) => (
-                            <MenuItem key={state.id} value={state.name}>
-                              {state.name}
-                            </MenuItem>
-                          ))}
-                        </Select>
-                      </FormControl>
-                    </Grid>
-                    <Grid item xs={12} sm={6}>
-                      <FormControl fullWidth>
-                        <InputLabel>Status</InputLabel>
-                        <Select
-                          name="status"
-                          value={formData.status}
-                          onChange={handleChange}
-                          label="Status"
-                        >
-                          <MenuItem value="">Select Status</MenuItem>
-                          {statusOptions.map((option) => (
-                            <MenuItem key={option.id} value={option.name}>
-                              {option.name}
-                            </MenuItem>
-                          ))}
-                        </Select>
-                      </FormControl>
+                      >
+                        <MenuItem value="">Select Status</MenuItem>
+                        {includeCurrentOption(
+                          PARTNER_STATUS_OPTIONS,
+                          formData.status
+                        ).map((option) => (
+                          <MenuItem key={option.value} value={option.value}>
+                            {option.label}
+                          </MenuItem>
+                        ))}
+                      </TextField>
                     </Grid>
                   </Grid>
                 </CardContent>
@@ -496,7 +365,7 @@ const PatnerEdit = ({ open = true, partnerId, onClose, onUpdate }) => {
                         fullWidth
                         label="Designation"
                         name="designation"
-                        value={formData.designation}
+                        value={formData.designation ?? ""}
                         onChange={handleChange}
                       />
                     </Grid>
@@ -505,97 +374,90 @@ const PatnerEdit = ({ open = true, partnerId, onClose, onUpdate }) => {
                         fullWidth
                         label="Mobile No"
                         name="mobileNo"
-                        value={formData.mobileNo}
+                        value={formData.mobileNo ?? ""}
                         onChange={handleChange}
                       />
                     </Grid>
                     <Grid item xs={12} sm={6}>
-                      <FormControl fullWidth>
-                        <InputLabel>Institute Type</InputLabel>
-                        <Select
-                          name="instituteType"
-                          value={formData.instituteType}
-                          onChange={handleChange}
-                          label="Institute Type"
-                        >
-                          <MenuItem value="">Select Institute Type</MenuItem>
-                          {instituteTypes.map((type) => (
-                            <MenuItem key={type.id} value={type.name}>
-                              {type.name}
-                            </MenuItem>
-                          ))}
-                        </Select>
-                      </FormControl>
+                      <TextField
+                        fullWidth
+                        select
+                        label="Institute Type"
+                        name="instituteType"
+                        value={formData.instituteType ?? ""}
+                        onChange={handleChange}
+                      >
+                        <MenuItem value="">Select Institute Type</MenuItem>
+                        {includeCurrentString(
+                          PARTNER_INSTITUTE_TYPES,
+                          formData.instituteType
+                        ).map((type) => (
+                          <MenuItem key={type} value={type}>{type}</MenuItem>
+                        ))}
+                      </TextField>
                     </Grid>
                     <Grid item xs={12} sm={6}>
-                      <FormControl fullWidth>
-                        <InputLabel>Contract Type</InputLabel>
-                        <Select
-                          name="contractType"
-                          value={formData.contractType}
-                          onChange={handleChange}
-                          label="Contract Type"
-                        >
-                          <MenuItem value="">Select Contract Type</MenuItem>
-                          {contractTypes.map((type) => (
-                            <MenuItem key={type.id} value={type.name}>
-                              {type.name}
-                            </MenuItem>
-                          ))}
-                        </Select>
-                      </FormControl>
+                      <TextField
+                        fullWidth
+                        select
+                        label="Contract Type"
+                        name="contractType"
+                        value={formData.contractType ?? ""}
+                        onChange={handleChange}
+                      >
+                        <MenuItem value="">Select Contract Type</MenuItem>
+                        {includeCurrentString(
+                          PARTNER_CONTRACT_TYPES,
+                          formData.contractType
+                        ).map((type) => (
+                          <MenuItem key={type} value={type}>{type}</MenuItem>
+                        ))}
+                      </TextField>
                     </Grid>
                     <Grid item xs={12}>
-                      <FormControl fullWidth>
-                        <InputLabel>University</InputLabel>
-                        <Select
-                          name="university"
-                          value={formData.university}
-                          onChange={handleChange}
-                          label="University"
-                        >
-                          <MenuItem value="">Select University</MenuItem>
-                          {universities.map((university) => (
-                            <MenuItem key={university.id} value={university.name}>
-                              {university.name}
-                            </MenuItem>
-                          ))}
-                        </Select>
-                      </FormControl>
+                      <TextField
+                        fullWidth
+                        label="University"
+                        name="university"
+                        value={formData.university ?? ""}
+                        onChange={handleChange}
+                      />
                     </Grid>
                     <Grid item xs={12}>
                       <TextField
                         fullWidth
                         label="Commission Percent"
                         name="commissionPercent"
-                        value={formData.commissionPercent}
+                        value={formData.commissionPercent ?? ""}
                         onChange={handleChange}
                       />
                     </Grid>
                     <Grid item xs={12} sm={6}>
-                      <FormControl fullWidth>
-                        <InputLabel>Conducted By</InputLabel>
-                        <Select
-                          name="conductedBy"
-                          value={formData.conductedBy}
-                          onChange={handleChange}
-                          label="Conducted By"
-                        >
-                          <MenuItem value="">Select Conducted By</MenuItem>
-                          {conductedByOptions.map((option) => (
-                            <MenuItem key={option.value} value={option.value}>
-                              {option.label}
-                            </MenuItem>
-                          ))}
-                        </Select>
-                      </FormControl>
+                      <TextField
+                        fullWidth
+                        select
+                        label="Conducted By"
+                        name="conductedBy"
+                        value={formData.conductedBy ?? ""}
+                        onChange={handleChange}
+                      >
+                        <MenuItem value="">Select Conducted By</MenuItem>
+                        {includeCurrentOption(
+                          conductedByOptions,
+                          formData.conductedBy
+                        ).map((option) => (
+                          <MenuItem key={option.value} value={option.value}>
+                            {option.label}
+                          </MenuItem>
+                        ))}
+                      </TextField>
                     </Grid>
                     <Grid item xs={12}>
                       <TextField
                         fullWidth
                         label="Remark"
                         name="remark"
-                        value={formData.remark}
+                        value={formData.remark ?? ""}
                         onChange={handleChange}
                         multiline
                         rows={3}
@@ -618,14 +480,14 @@ const PatnerEdit = ({ open = true, partnerId, onClose, onUpdate }) => {
                         fullWidth
                         type="file"
                         label="Contract PDF"
-                        name="contractPdf"
-                        onChange={(e) => handleFileChange('contractPdf', e.target.files[0])}
+                        name="contract"
+                        onChange={(e) => handleFileChange('contract', e.target.files[0])}
                         InputLabelProps={{ shrink: true }}
                       />
                       {existingFiles.contractPdf && (
-                        <Typography variant="caption" color="textSecondary">
-                          Current: {existingFiles.contractPdf}
-                        </Typography>
+                        <Link href={existingFiles.contractPdf} target="_blank" rel="noopener noreferrer" variant="caption">
+                          View document
+                        </Link>
                       )}
                     </Grid>
                     <Grid item xs={12}>
@@ -633,14 +495,14 @@ const PatnerEdit = ({ open = true, partnerId, onClose, onUpdate }) => {
                         fullWidth
                         type="file"
                         label="Commission Agreement"
-                        name="commissionPdf"
-                        onChange={(e) => handleFileChange('commissionPdf', e.target.files[0])}
+                        name="commission"
+                        onChange={(e) => handleFileChange('commission', e.target.files[0])}
                         InputLabelProps={{ shrink: true }}
                       />
                       {existingFiles.commissionPdf && (
-                        <Typography variant="caption" color="textSecondary">
-                          Current: {existingFiles.commissionPdf}
-                        </Typography>
+                        <Link href={existingFiles.commissionPdf} target="_blank" rel="noopener noreferrer" variant="caption">
+                          View document
+                        </Link>
                       )}
                     </Grid>
                     <Grid item xs={12}>
@@ -648,14 +510,14 @@ const PatnerEdit = ({ open = true, partnerId, onClose, onUpdate }) => {
                         fullWidth
                         type="file"
                         label="PAN Card"
-                        name="panPdf"
-                        onChange={(e) => handleFileChange('panPdf', e.target.files[0])}
+                        name="pan"
+                        onChange={(e) => handleFileChange('pan', e.target.files[0])}
                         InputLabelProps={{ shrink: true }}
                       />
                       {existingFiles.panPdf && (
-                        <Typography variant="caption" color="textSecondary">
-                          Current: {existingFiles.panPdf}
-                        </Typography>
+                        <Link href={existingFiles.panPdf} target="_blank" rel="noopener noreferrer" variant="caption">
+                          View document
+                        </Link>
                       )}
                     </Grid>
                     <Grid item xs={12}>
@@ -663,14 +525,14 @@ const PatnerEdit = ({ open = true, partnerId, onClose, onUpdate }) => {
                         fullWidth
                         type="file"
                         label="GST Certificate"
-                        name="gstPdf"
-                        onChange={(e) => handleFileChange('gstPdf', e.target.files[0])}
+                        name="gst"
+                        onChange={(e) => handleFileChange('gst', e.target.files[0])}
                         InputLabelProps={{ shrink: true }}
                       />
                       {existingFiles.gstPdf && (
-                        <Typography variant="caption" color="textSecondary">
-                          Current: {existingFiles.gstPdf}
-                        </Typography>
+                        <Link href={existingFiles.gstPdf} target="_blank" rel="noopener noreferrer" variant="caption">
+                          View document
+                        </Link>
                       )}
                     </Grid>
                   </Grid>

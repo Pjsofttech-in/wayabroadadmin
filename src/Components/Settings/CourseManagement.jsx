@@ -13,6 +13,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import { Table } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
+import { message } from "antd";
 import { createCourse, getAllCourses, updateCourse, deleteCourse } from "./CourseService";
 import Loading from '../Common/LoadingOverlay';
 import AlertService from '../Common/AlertService';
