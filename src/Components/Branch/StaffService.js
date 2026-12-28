@@ -22,10 +22,24 @@ export const getStaffById = async (id) => {
 };
 
 export const getAllStaff = async (branchCode) => {
+  const requiredBranchCode = String(branchCode ?? '').trim();
+  const isSuperAdminRequestingAll =
+    sessionStorage.getItem('role') === 'superAdmin' &&
+    (!requiredBranchCode || requiredBranchCode.toLowerCase() === 'all');
+
+  if (
+    !isSuperAdminRequestingAll &&
+    (!requiredBranchCode || requiredBranchCode.toLowerCase() === 'all')
+  ) {
+    throw new Error('Branch code is required to load staff');
+  }
+
   try {
-    const response = await axiosInstance.get(`/getAllStaffWithBranchCode`, {
-      params: { branchCode }
-    });
+    const response = isSuperAdminRequestingAll
+      ? await axiosInstance.get('/getAllStaff')
+      : await axiosInstance.get('/getAllStaffWithBranchCode', {
+          params: { branchCode: requiredBranchCode },
+        });
     return response.data;
   } catch (error) {
     throw error.response?.data || error.message;

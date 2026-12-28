@@ -1,22 +1,29 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Table, message, Form } from "antd";
-import { getAllEnquiries, deleteEnquiry, updateEnquiry } from "./AbroadInquiryService";
-import { getBranchCodeNameMap } from "../../AllLogin/LoginService";
+import {
+  getAllEnquiries,
+  getEnquiryRecords,
+  filterEnquiriesByBranchCode,
+  deleteEnquiry,
+  updateEnquiry,
+} from "./AbroadInquiryService";
 import InquiryDetailsModal from "./InquiryDetailsModal";
 import InquiryFilter from "./InquiryFilter";
 import Box from "@mui/material/Box";
+import { Alert, Button } from "@mui/material";
 import { InquiryInfoDailog } from "./InquiryInfoDailog";
 import "../../Common/Design.css";
 import "./InquiryManagementFont.css";
 
 export default function AbroadInquiryList() {
+  const role = sessionStorage.getItem("role");
   const [allFilteredData, setAllFilteredData] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(null);
   const [detailsModalVisible, setDetailsModalVisible] = useState(false);
   const [selectedInquiry, setSelectedInquiry] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
   const [form] = Form.useForm();
-  const [branches, setBranches] = useState([]);
   const [pagination, setPagination] = useState({
     current: 1,
     pageSize: 25,
@@ -43,7 +50,6 @@ export default function AbroadInquiryList() {
   const [showEditModal, setShowEditModal] = useState(false);
   const [staffOptions, setStaffOptions] = useState([]);
   const [loadingStaff, setLoadingStaff] = useState(false);
-  const [countRefresh, setCountRefresh] = useState(0);
 
   // A single source of truth: the role-scoped enquiry collection returned by the
   // existing endpoint. Never overwrite the table from a second filtering request.
@@ -53,9 +59,14 @@ export default function AbroadInquiryList() {
     normalize(record?.[key]) === normalize(value)
   );
 
+  const branchFilteredData = useMemo(
+    () => filterEnquiriesByBranchCode(allFilteredData, role, filters.branchCode),
+    [allFilteredData, filters.branchCode, role],
+  );
+
   const matchingData = useMemo(() => {
     const term = normalize(search);
-    return allFilteredData.filter((item) => {
+    return branchFilteredData.filter((item) => {
       if (term && ![item.name, item.email, item.phone_no].some((value) => normalize(value).includes(term))) return false;
       if (!matches(item, ['country'], filters.country)) return false;
       if (!matches(item, ['city'], filters.city)) return false;
@@ -77,7 +88,14 @@ export default function AbroadInquiryList() {
       if (filters.status && normalizeStatus(item.status) !== normalizeStatus(filters.status)) return false;
       return true;
     });
-  }, [allFilteredData, filters, search]);
+  }, [branchFilteredData, filters, search]);
+
+  const handleFiltersChange = (nextFilters) => {
+    if (nextFilters.branchCode !== filters.branchCode) {
+      setPagination((previous) => ({ ...previous, current: 1 }));
+    }
+    setFilters(nextFilters);
+  };
 
   const handleTableChange = (nextPagination) => {
     setPagination((previous) => ({ ...previous, current: nextPagination.current, pageSize: nextPagination.pageSize }));
@@ -85,29 +103,50 @@ export default function AbroadInquiryList() {
 
   const fetchInquiries = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const role = sessionStorage.getItem('role');
       const email = sessionStorage.getItem('email');
-      if (!role || !email) {
-        message.error('Authentication data missing. Please login again.');
+      if (!role || (role === 'superAdmin' && !email)) {
+        setLoadError({
+          message: 'Authentication data missing. Please login again.',
+          retryable: false,
+        });
         setAllFilteredData([]);
         return;
       }
-      const branchCode = role === 'superAdmin' ? (filters.branchCode || 'All') :
-        (role === 'staff' ? undefined : (sessionStorage.getItem('branchCode') || 'All'));
-      const result = await getAllEnquiries(role, email, branchCode);
-      let records = Array.isArray(result) ? result : (Array.isArray(result?.content) ? result.content : []);
-      if (role === 'staff') {
-        records = records.filter((item) => normalize(item.createdByEmail) === normalize(email) ||
-          normalize(item.email) === normalize(email));
+      const branchCode = role === 'superAdmin'
+        ? undefined
+        : String(sessionStorage.getItem('branchCode') || '').trim();
+      if (role !== 'superAdmin' &&
+          (!branchCode || branchCode.toLowerCase() === 'all')) {
+        setLoadError({
+          message: 'No branch is assigned to this account',
+          retryable: false,
+        });
+        setAllFilteredData([]);
+        return;
       }
+
+      const result = await getAllEnquiries(role, email, branchCode);
+      const records = getEnquiryRecords(result);
       setAllFilteredData(records);
       if (!Array.isArray(result) && Array.isArray(result?.content) &&
           Number(result.totalElements) > records.length) {
         console.warn('Inquiry API returned a partial page. Client-side filters and totals cover only returned records.');
       }
-    } catch {
-      message.error('Failed to fetch inquiries');
+    } catch (error) {
+      const responseData = error?.response?.data;
+      setLoadError({
+        message:
+          (typeof responseData === 'string' && responseData) ||
+          responseData?.message ||
+          responseData?.error ||
+          responseData?.detail ||
+          error?.message ||
+          'Failed to fetch inquiries',
+        retryable: error?.code !== 'BRANCH_CODE_REQUIRED',
+      });
       setAllFilteredData([]);
     } finally {
       setLoading(false);
@@ -120,39 +159,7 @@ export default function AbroadInquiryList() {
 
   useEffect(() => {
     fetchInquiries();
-    // Re-fetch only when the backend query scope changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters.branchCode]);
-
-  useEffect(() => {
-    const fetchBranches = async () => {
-      try {
-        const token = sessionStorage.getItem("authToken");
-        if (!token) {
-          console.error("No authentication token found");
-          return;
-        }
-        
-        const branchMap = await getBranchCodeNameMap();
-        if (branchMap && typeof branchMap === 'object') {
-          const branchList = Object.entries(branchMap).map(([code, name]) => ({
-            id: code,
-            code,
-            name
-          }));
-          setBranches(branchList);
-        }
-      } catch (error) {
-        console.error('Failed to fetch branch data');
-        // Don't show error message if it's just a missing token
-        if (!error.message?.includes('token')) {
-          message.error('Failed to load branch data');
-        }
-      }
-    };
-
-    fetchBranches();
-    // eslint-disable-next-line
+    // Load the role-scoped collection once; the superAdmin branch filter is client-side.
   }, []);
 
   useEffect(() => {
@@ -162,7 +169,12 @@ export default function AbroadInquiryList() {
         const role = sessionStorage.getItem("role");
         const branchCodeToUse = role === 'superAdmin'
           ? filters.branchCode || undefined
-          : sessionStorage.getItem('branchCode') || undefined;
+          : String(sessionStorage.getItem('branchCode') || '').trim();
+        if (role !== 'superAdmin' &&
+            (!branchCodeToUse || branchCodeToUse.toLowerCase() === 'all')) {
+          setStaffOptions([]);
+          return;
+        }
         const { getAllStaff } = await import("../../Branch/StaffService");
         const staffList = await getAllStaff(branchCodeToUse);
         const options = Array.isArray(staffList)
@@ -216,7 +228,6 @@ export default function AbroadInquiryList() {
       )
     );
 
-    setCountRefresh((v) => v + 1);
     setDetailsModalVisible(false);
     setSelectedInquiry(prev => ({
       ...prev,
@@ -228,9 +239,13 @@ export default function AbroadInquiryList() {
   const handleDetailsDelete = async () => {
     const role = sessionStorage.getItem("role");
     const email = sessionStorage.getItem("email");
+    if (role === 'staff') {
+      message.error('Staff cannot delete inquiries');
+      return;
+    }
+
     try {
       await deleteEnquiry(selectedInquiry.id, role, email);
-      setCountRefresh((v) => v + 1);
       message.success("Enquiry deleted");
       setDetailsModalVisible(false);
       setSelectedInquiry(null);
@@ -308,9 +323,16 @@ export default function AbroadInquiryList() {
       title: "Name",
       dataIndex: "name",
       key: "name",
+      fixed: "left",
+      width: 190,
       render: (_, record) => (
-        <a onClick={() => handleNameClick(record)}>{record.name || "-"}</a>
-      )
+        <a
+          className="inquiry-name-link"
+          onClick={() => handleNameClick(record)}
+        >
+          {record.name || "-"}
+        </a>
+      ),
     },
 
     // 2. Phone
@@ -318,7 +340,8 @@ export default function AbroadInquiryList() {
       title: "Phone",
       dataIndex: "phone_no",
       key: "phone_no",
-      render: (value) => value ?? "-"
+      width: 130,
+      render: (value) => value ?? "-",
     },
 
     // 3. Email
@@ -326,7 +349,8 @@ export default function AbroadInquiryList() {
       title: "Email",
       dataIndex: "email",
       key: "email",
-      render: (value) => value || "-"
+      width: 220,
+      render: (value) => value || "-",
     },
 
     // 4. Inquiry Date
@@ -334,7 +358,8 @@ export default function AbroadInquiryList() {
       title: "Inquiry Date",
       dataIndex: "enquiry_date",
       key: "enquiry_date",
-      render: (value) => value || "-"
+      width: 145,
+      render: (value) => value || "-",
     },
 
     // 5. Apply For
@@ -342,7 +367,8 @@ export default function AbroadInquiryList() {
       title: "Apply For",
       dataIndex: "applyFor",
       key: "applyFor",
-      render: (value) => value || "-"
+      width: 145,
+      render: (value) => value || "-",
     },
 
     // 6. Stream
@@ -350,7 +376,8 @@ export default function AbroadInquiryList() {
       title: "Stream",
       dataIndex: "stream",
       key: "stream",
-      render: (value) => value || "-"
+      width: 135,
+      render: (value) => value || "-",
     },
 
     // 7. Course
@@ -358,7 +385,8 @@ export default function AbroadInquiryList() {
       title: "Course",
       dataIndex: "courseName",
       key: "courseName",
-      render: (value, record) => value || record.course || "-"
+      width: 165,
+      render: (value, record) => value || record.course || "-",
     },
 
     // 8. Country
@@ -366,7 +394,8 @@ export default function AbroadInquiryList() {
       title: "Country",
       dataIndex: "country",
       key: "country",
-      render: (value) => value || "-"
+      width: 150,
+      render: (value) => value || "-",
     },
 
     // 9. University
@@ -374,7 +403,8 @@ export default function AbroadInquiryList() {
       title: "University",
       dataIndex: "university",
       key: "university",
-      render: (value) => value || "-"
+      width: 200,
+      render: (value) => value || "-",
     },
 
     // 10. Status — moved into the former Staff Name column position
@@ -382,27 +412,27 @@ export default function AbroadInquiryList() {
       title: "Status", 
       dataIndex: "status", 
       key: "status",
+      width: 190,
       render: (_, record) => {
         const statusConfig = {
-          'pending': { color: 'green', text: 'INTERESTED' },
-          'approved': { color: 'red', text: 'NOT INTERESTED' },
-          'connecting': { color: 'orange', text: 'CONNECTING' },
-          'ringing': { color: 'gold', text: 'RINGING / SWITCH OFF' },
-          'callback': { color: 'lightgreen', text: 'CALL BACK' },
-          'call_back': { color: 'lightgreen', text: 'CALL BACK' },
-          'call-back': { color: 'lightgreen', text: 'CALL BACK' },
+          'pending': { color: '#2f8062', text: 'INTERESTED' },
+          'approved': { color: '#bd6262', text: 'NOT INTERESTED' },
+          'connecting': { color: '#b77b38', text: 'CONNECTING' },
+          'ringing': { color: '#d6a600', text: 'RINGING / SWITCH OFF' },
+          'callback': { color: '#478d79', text: 'CALL BACK' },
+          'call_back': { color: '#478d79', text: 'CALL BACK' },
+          'call-back': { color: '#478d79', text: 'CALL BACK' },
           'success': { color: '#52c41a', text: 'SUCCESS' },
-          'not_interested': { color: 'red', text: 'NOT INTERESTED' },
-          'notInterested': { color: 'red', text: 'NOT INTERESTED' },
-          'Interested': { color: 'green', text: 'INTERESTED' },
+          'not_interested': { color: '#bd6262', text: 'NOT INTERESTED' },
+          'notInterested': { color: '#bd6262', text: 'NOT INTERESTED' },
+          'Interested': { color: '#2f8062', text: 'INTERESTED' },
           'contacted': { color: '#722ed1', text: 'CONTACTED' },
           'follow_up': { color: '#fa8c16', text: 'FOLLOW UP' },
           'converted': { color: '#13c2c2', text: 'CONVERTED' },
-          'office_visit': { color: '#purple', text: 'OFFICE VISIT' },
-          // 'office_Visit': { color: '#purple', text: 'OFFICE VISIT' },
-          'processing': { color: 'blue', text: 'PROCESSING' },
-          'application': { color: 'maroon', text: 'APPLICATION' },
-          'CNI': { color: 'pink', text: 'CNI' }   
+          'office_visit': { color: '#8565a7', text: 'OFFICE VISIT' },
+          'processing': { color: '#4779ad', text: 'PROCESSING' },
+          'application': { color: '#a65c77', text: 'APPLICATION' },
+          'CNI': { color: '#947a91', text: 'CNI' }
           
         };
 
@@ -416,31 +446,16 @@ export default function AbroadInquiryList() {
         };
 
         return (
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            padding: '4px 12px',
-            borderRadius: '4px',
-            backgroundColor: `${config.color}1a`,
-            border: `1px solid ${config.color}`,
-            color: config.color,
-            fontWeight: 600,
-            fontSize: '12px',
-            textTransform: 'uppercase',
-            whiteSpace: 'nowrap',
-            letterSpacing: '0.5px'
-          }}>
-            <span style={{
-              display: 'inline-block',
-              width: '8px',
-              height: '8px',
-              borderRadius: '50%',
-              backgroundColor: config.color,
-              marginRight: '8px',
-              flexShrink: 0
-            }} />
+          <span
+            className="inquiry-status-chip"
+            style={{
+              backgroundColor: `${config.color}18`,
+              borderColor: `${config.color}66`,
+              color: config.color,
+            }}
+          >
             {config.text}
-          </div>
+          </span>
         );
       }
     },
@@ -450,13 +465,15 @@ export default function AbroadInquiryList() {
       title: "Remark",
       dataIndex: "remark",
       key: "remark",
-      render: (value) => value || "-"
+      width: 240,
+      render: (value) => value || "-",
     },
 
     // 12. Staff Name
     {
       title: "Staff Name",
       key: "staffName",
+      width: 170,
       render: (_, record) => getStaffNameFromEmail(record) || "-"
     },
 
@@ -464,6 +481,7 @@ export default function AbroadInquiryList() {
     {
       title: "Branch",
       key: "branch",
+      width: 120,
       render: (_, record) =>
         record.branchCode || (isCreatedBySuperAdmin(record) ? "Admin" : "-")
     },
@@ -473,6 +491,7 @@ export default function AbroadInquiryList() {
       title: "Year",
       dataIndex: "year",
       key: "year",
+      width: 100,
       render: (value) => value || "-"
     }
   ];
@@ -481,25 +500,42 @@ export default function AbroadInquiryList() {
     <div className="inquiry-management-page" style={{ paddingTop: 'clamp(12px, 1.25vw, 20px)' }}>
       <InquiryFilter
         filters={filters}
-        onChange={setFilters}
+        onChange={handleFiltersChange}
         search={search}
         setSearch={setSearch}
         onFilterChange={() => {}}
-        data={Array.isArray(allFilteredData) ? allFilteredData : []}
-        countries={getUnique(Array.isArray(allFilteredData) ? allFilteredData : [], "country")}
-        cities={getUnique(Array.isArray(allFilteredData) ? allFilteredData : [], "city")}
-        universities={getUnique(Array.isArray(allFilteredData) ? allFilteredData : [], "university")}
-        colleges={getUnique(Array.isArray(allFilteredData) ? allFilteredData : [], "collage").concat(getUnique(allFilteredData, "college")).filter((v, i, a) => a.indexOf(v) === i)}
-        streams={getUnique(Array.isArray(allFilteredData) ? allFilteredData : [], "stream")}
-        branches={Array.isArray(branches) ? branches : []}
-        courses={getUnique(allFilteredData, "course").concat(getUnique(allFilteredData, "courseName")).filter((v, i, a) => a.indexOf(v) === i)}
-        role={sessionStorage.getItem("role")}
+        data={branchFilteredData}
+        countries={getUnique(branchFilteredData, "country")}
+        cities={getUnique(branchFilteredData, "city")}
+        universities={getUnique(branchFilteredData, "university")}
+        colleges={getUnique(branchFilteredData, "collage").concat(getUnique(branchFilteredData, "college")).filter((v, i, a) => a.indexOf(v) === i)}
+        streams={getUnique(branchFilteredData, "stream")}
+        courses={getUnique(branchFilteredData, "course").concat(getUnique(branchFilteredData, "courseName")).filter((v, i, a) => a.indexOf(v) === i)}
+        role={role}
         email={sessionStorage.getItem("email")}
-        years={getUnique(allFilteredData, "passoutYear").concat(getUnique(allFilteredData, "year")).filter((v, i, a) => a.indexOf(v) === i)}
+        years={getUnique(branchFilteredData, "passoutYear").concat(getUnique(branchFilteredData, "year")).filter((v, i, a) => a.indexOf(v) === i)}
         staffOptions={staffOptions}
-        refreshTrigger={countRefresh}
         loadingStaff={loadingStaff}
       />
+      {loadError && (
+        <Alert
+          severity={loadError.retryable ? "error" : "warning"}
+          sx={{ mb: 1.5 }}
+          action={
+            loadError.retryable ? (
+              <Button
+                color="inherit"
+                size="small"
+                onClick={fetchInquiries}
+              >
+                Retry
+              </Button>
+            ) : null
+          }
+        >
+          {loadError.message}
+        </Alert>
+      )}
 {/* Record count and filter match info */}
 <div
   style={{
@@ -606,17 +642,23 @@ export default function AbroadInquiryList() {
       isEditing={isEditing}
       setIsEditing={setIsEditing}
       onUpdate={handleDetailsUpdate}
-      onDelete={handleDetailsDelete}
+      onDelete={sessionStorage.getItem('role') === 'staff' ? undefined : handleDetailsDelete}
     />
 
       <style>{`
         .way-inquiry-table .ant-table-thead > tr > th { background: #f7f9fc; color: #334155; font-weight: 650; border-bottom: 1px solid #dce3eb; }
         .way-inquiry-table .ant-table-tbody > tr > td { border-bottom-color: #edf0f4; }
         .way-inquiry-table .ant-table-tbody > tr:hover > td { background: #f8fbff !important; }
-        .way-inquiry-table { width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+        .way-inquiry-table { width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
         .way-inquiry-table .ant-table-wrapper, .way-inquiry-table .ant-spin-nested-loading { min-width: 0; }
         .way-inquiry-table .ant-table { border-radius: 8px; overflow: hidden; }
         .way-inquiry-table .ant-table-cell { overflow-wrap: anywhere; }
+        .way-inquiry-table .ant-table-cell-fix-left { background: #fff; }
+        .way-inquiry-table .ant-table-thead .ant-table-cell-fix-left { background: #f7f9fc; }
+        .way-inquiry-table .ant-table-tbody > tr:hover > .ant-table-cell-fix-left { background: #f8fbff !important; }
+        .way-inquiry-table .inquiry-name-link { color: #1769aa; font-weight: 600; text-decoration: none; }
+        .way-inquiry-table .inquiry-name-link:hover { text-decoration: underline; }
+        .way-inquiry-table .inquiry-status-chip { display: inline-block; max-width: 100%; padding: 3px 9px; border: 1px solid; border-radius: 999px; font-size: 11px; font-weight: 650; line-height: 1.4; letter-spacing: 0.02em; text-align: center; overflow-wrap: anywhere; }
         .way-inquiry-table .ant-pagination { display: flex; flex-wrap: wrap; gap: 6px; }
         @media (max-width: 600px) {
           .way-inquiry-table .ant-table { font-size: 12px; }

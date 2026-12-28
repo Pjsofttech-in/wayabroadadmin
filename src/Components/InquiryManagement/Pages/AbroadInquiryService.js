@@ -1,16 +1,89 @@
 import axiosInstance from "../../Common/axiosConfig";
 
-// Get all enquiries (for superAdmin)
-export const getAllEnquiries = async (role, email, branchCode) => {
-  const params = { role, email };
-  if (branchCode && branchCode !== 'All') {
-    params.branchCode = branchCode;
-  }
-  const res = await axiosInstance.get("/getAllEnquiries", { params });
-  return res.data;
+const getBranchCode = (branchCode) => String(branchCode || '').trim();
+
+const getApiErrorMessage = (error) => {
+  const responseData = error?.response?.data;
+  if (typeof responseData === 'string') return responseData;
+
+  return (
+    responseData?.message ||
+    responseData?.error ||
+    responseData?.detail ||
+    error?.message ||
+    ''
+  );
 };
 
-export const getEnquiryById = async (id, role, email) => {
+export const getEnquiryRecords = (result) =>
+  Array.isArray(result) ? result : Array.isArray(result?.content) ? result.content : [];
+
+export const filterEnquiriesByBranchCode = (records, role, branchCode) => {
+  if (!Array.isArray(records)) return [];
+  if (role !== 'superAdmin') return records;
+
+  const selectedBranch = getBranchCode(branchCode).toLowerCase();
+  if (!selectedBranch || selectedBranch === 'all') return records;
+
+  return records.filter(
+    (record) =>
+      String(record?.branchCode ?? '').trim().toLowerCase() === selectedBranch,
+  );
+};
+
+// Super admins may read all inquiries; branch and staff users are always branch-scoped.
+export const getAllEnquiries = async (role, email, branchCode) => {
+  if (role === 'superAdmin') {
+    const params = { role, email };
+    const selectedBranch = getBranchCode(branchCode);
+    if (selectedBranch && selectedBranch !== 'All') {
+      params.branchCode = selectedBranch;
+    }
+    const res = await axiosInstance.get("/getAllEnquiries", { params });
+    return res.data;
+  }
+
+  if (role !== 'branch' && role !== 'staff') {
+    throw new Error('Unsupported inquiry role');
+  }
+
+  const requiredBranchCode = getBranchCode(branchCode);
+  if (!requiredBranchCode || requiredBranchCode.toLowerCase() === 'all') {
+    const error = new Error('No branch is assigned to this account');
+    error.code = 'BRANCH_CODE_REQUIRED';
+    throw error;
+  }
+
+  try {
+    const res = await axiosInstance.get(
+      `/getAllEnquiryByBranchCode/${encodeURIComponent(requiredBranchCode)}`,
+      { params: { role, email: email || '' } },
+    );
+    return res.data;
+  } catch (error) {
+    if (/no enquiries found for branch code/i.test(getApiErrorMessage(error))) {
+      return [];
+    }
+    throw error;
+  }
+};
+
+export const getEnquiryById = async (id, role, email, branchCode) => {
+  if (role === 'branch' || role === 'staff') {
+    const records = getEnquiryRecords(await getAllEnquiries(role, email, branchCode));
+    const inquiry = records.find((record) => String(record.id) === String(id));
+    if (!inquiry) {
+      const error = new Error('Inquiry was not found in the current branch');
+      error.code = 'INQUIRY_NOT_FOUND';
+      throw error;
+    }
+    return inquiry;
+  }
+
+  if (role !== 'superAdmin') {
+    throw new Error('Unsupported inquiry role');
+  }
+
   const params = { role, email };
   const res = await axiosInstance.get(`/getEnquiryById/${id}`, { params });
   return res.data;

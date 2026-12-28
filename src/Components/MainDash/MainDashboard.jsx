@@ -11,6 +11,7 @@ import {
   InputLabel,
   Select,
   MenuItem,
+  Alert,
   LinearProgress,
   useTheme,
   alpha,
@@ -30,11 +31,8 @@ import {
   getSessionUser,
   inquiryStatusMeta,
   loadBranches,
-  loadEnquiryList,
   loadInquiryCounts,
   loadInquiryStatusCounts,
-  periodCountsFromList,
-  statusCountsFromList,
 } from './dashboardOverviewService';
 
 // ✅ Nivo chart theme
@@ -209,16 +207,8 @@ export default function MainDashboard() {
     return () => { active = false; };
   }, [isSuperAdmin]);
 
-  // Branch users only ever see their own branch; staff are scoped by the enquiry list below.
-  const effectiveBranch = isSuperAdmin ? selectedBranch : role === 'branch' ? userBranchCode : '';
+  const effectiveBranch = isSuperAdmin ? selectedBranch : String(userBranchCode || '').trim();
 
-  const [inquiryStats, setInquiryStats] = useState({
-    totalInquiries: 0,
-    activeInquiries: 0,
-    newThisMonth: 0,
-    conversionRate: 0
-  });
-  const [inquiryByStatus, setInquiryByStatus] = useState([]);
   const [inquiryCounts, setInquiryCounts] = useState({
     today: 0,
     last7Days: 0,
@@ -229,36 +219,37 @@ export default function MainDashboard() {
   const [inquiryCountsData, setInquiryCountsData] = useState([]);
   const [statusWiseChartData, setStatusWiseChartData] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [scopeError, setScopeError] = useState('');
 
   // Stats cards configuration with dynamic values
   const stats = [
     { 
       title: 'Today', 
-      value: inquiryCounts.today || 0,
+      value: scopeError ? '—' : inquiryCounts.today || 0,
       color: 'primary',
       tooltip: 'Inquiries received today'
     },
     { 
       title: 'Last 7 Days', 
-      value: inquiryCounts.last7Days || 0,
+      value: scopeError ? '—' : inquiryCounts.last7Days || 0,
       color: 'secondary',
       tooltip: 'Inquiries received in the last 7 days'
     },
     { 
       title: 'Last 30 Days', 
-      value: inquiryCounts.last30Days || 0,
+      value: scopeError ? '—' : inquiryCounts.last30Days || 0,
       color: 'info',
       tooltip: 'Inquiries received in the last 30 days'
     },
     { 
       title: 'Last 365 Days', 
-      value: inquiryCounts.last365Days || 0,
+      value: scopeError ? '—' : inquiryCounts.last365Days || 0,
       color: 'success',
       tooltip: 'Inquiries received in the last year'
     },
     { 
       title: 'Total', 
-      value: inquiryCounts.total || 0,
+      value: scopeError ? '—' : inquiryCounts.total || 0,
       color: 'warning',
       tooltip: 'Total inquiries in the system'
     },
@@ -272,37 +263,37 @@ export default function MainDashboard() {
     const loadAllData = async () => {
       try {
         setIsLoading(true);
+        setScopeError('');
 
-        let counts;
-        let statusWiseData;
+        const scopedBranchCode = String(effectiveBranch || '').trim();
+        if ((role === 'branch' || role === 'staff') &&
+            (!scopedBranchCode || scopedBranchCode.toLowerCase() === 'all')) {
+          if (!active) return;
+          setScopeError('No branch is assigned to this account');
+          setStatusWiseChartData([]);
+          setInquiryCountsData([]);
+          return;
+        }
 
-        if (role === 'staff') {
-          // The backend count endpoints are branch-wide, so staff figures are computed from the
-          // role-scoped enquiry list (the same list Inquiry Management shows them).
-          const list = await loadEnquiryList({ role, email });
-          counts = periodCountsFromList(list);
-          statusWiseData = statusCountsFromList(list);
-        } else {
-          const [statsData, statusResponse] = await Promise.all([
-            loadInquiryCounts(effectiveBranch),
-            loadInquiryStatusCounts(effectiveBranch).catch(() => ({})),
-          ]);
-          const sourceData = (statsData && (statsData.countsByPeriod || statsData)) || {};
-          counts = {
-            today: sourceData.today || 0,
-            last7Days: sourceData.last7Days || 0,
-            last30Days: sourceData.last30Days || 0,
-            last365Days: sourceData.last365Days || 0,
-            total: sourceData.total || 0,
-          };
-          statusWiseData = {};
-          if (Array.isArray(statusResponse)) {
-            statusResponse.forEach((item) => {
-              if (item && item.status) statusWiseData[item.status] = item.count || 0;
-            });
-          } else if (statusResponse && typeof statusResponse === 'object') {
-            statusWiseData = statusResponse;
-          }
+        const [statsData, statusResponse] = await Promise.all([
+          loadInquiryCounts(effectiveBranch),
+          loadInquiryStatusCounts(effectiveBranch).catch(() => ({})),
+        ]);
+        const sourceData = (statsData && (statsData.countsByPeriod || statsData)) || {};
+        const counts = {
+          today: sourceData.today || 0,
+          last7Days: sourceData.last7Days || 0,
+          last30Days: sourceData.last30Days || 0,
+          last365Days: sourceData.last365Days || 0,
+          total: sourceData.total || 0,
+        };
+        let statusWiseData = {};
+        if (Array.isArray(statusResponse)) {
+          statusResponse.forEach((item) => {
+            if (item && item.status) statusWiseData[item.status] = item.count || 0;
+          });
+        } else if (statusResponse && typeof statusResponse === 'object') {
+          statusWiseData = statusResponse;
         }
 
         if (!active) return;
@@ -368,6 +359,7 @@ export default function MainDashboard() {
         </Box>
 
         {isLoading && <LinearProgress sx={{ mb: 2 }} />}
+        {scopeError && <Alert severity="error" sx={{ mb: 2 }}>{scopeError}</Alert>}
 
         {/* Stats Cards */}
         <Grid container spacing={2} sx={{ mb: 4 }}>

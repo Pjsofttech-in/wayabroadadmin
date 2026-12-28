@@ -563,9 +563,9 @@ export default function InquiryEdit({
       }
 
       try {
-        const branchCodeToUse = sessionStorage.getItem('branchCode') || 'All';
+        const branchCodeToUse = String(sessionStorage.getItem('branchCode') || '').trim();
 
-        if (branchCodeToUse && branchCodeToUse !== 'All') {
+        if (branchCodeToUse && branchCodeToUse.toLowerCase() !== 'all') {
           const staffList = await getAllStaff(branchCodeToUse);
           const options = Array.isArray(staffList)
             ? staffList.map((s) => ({

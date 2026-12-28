@@ -262,6 +262,7 @@ const StatusChip = ({ meta }) => (
 
 export default function ModuleOverview({ role, email, branchCode, branchFilter }) {
   const user = useMemo(() => ({ role, email, branchCode }), [role, email, branchCode]);
+  const inquiryUser = role === "superAdmin" ? { role, email } : user;
   const show = (key) => canSee(key, role);
   const byBranch = useCallback(
     (list) => (branchFilter ? list.filter((item) => item?.branchCode === branchFilter) : list),
@@ -269,7 +270,7 @@ export default function ModuleOverview({ role, email, branchCode, branchFilter }
   );
 
   // Shared lists. Each endpoint is requested once, whatever number of sections use it.
-  const enquiries = useSection(show("inquiry") || show("branch"), () => loadEnquiryList(user), [role, email]);
+  const enquiries = useSection(show("inquiry") || show("branch"), () => loadEnquiryList(inquiryUser), [role, email, branchCode]);
   const applications = useSection(show("application") || show("branch"), () => loadApplicationList(user), [role, email, branchCode]);
   const courses = useSection(show("courses") || show("courseFinder"), () => loadCourseList(user), [role, email]);
 

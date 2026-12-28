@@ -40,7 +40,13 @@ const MonthlyInquiryGraphs = ({ branchCode = 'all' }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [useYearRange, setUseYearRange] = useState(false);
-  const isDailyDisabled = useYearRange; // Move to top level
+  const isDailyDisabled = useYearRange || branchCode !== 'all';
+
+  useEffect(() => {
+    if (branchCode !== 'all' && activeTab === 'daily') {
+      setActiveTab('stream');
+    }
+  }, [activeTab, branchCode]);
   
   // Calculate chart title based on current state
   const getChartTitle = () => {
@@ -257,8 +263,9 @@ const MonthlyInquiryGraphs = ({ branchCode = 'all' }) => {
               .then(data => (Array.isArray(data) ? data : [])),
             fetchConductedByData(branchCode)
               .then(data => (Array.isArray(data) ? data : [])),
-            fetchDailyInquiryCounts(year, monthValue)
-              .catch(() => ({ dailyCounts: [], total: 0 }))
+            branchCode === 'all'
+              ? fetchDailyInquiryCounts(year, monthValue).catch(() => ({ dailyCounts: [], total: 0 }))
+              : Promise.resolve({ dailyCounts: [], total: 0 })
           ]);
         } else {
           // When 'All Months' is selected, fetch data for the entire year
@@ -597,7 +604,11 @@ const MonthlyInquiryGraphs = ({ branchCode = 'all' }) => {
               label="Daily Counts" 
               value="daily" 
               disabled={isDailyDisabled}
-              title={isDailyDisabled ? "Daily view is not available in year range mode" : ""}
+              title={isDailyDisabled
+                ? useYearRange
+                  ? "Daily view is not available in year range mode"
+                  : "Daily count API does not support branch scoping"
+                : ""}
             />
             <Tab label="By Conduct Method" value="conduct" />
           </Tabs>

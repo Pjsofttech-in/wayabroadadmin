@@ -13,6 +13,7 @@ import {
   Flag as FlagIcon,
   LowPriority as LowPriorityIcon
 } from '@mui/icons-material';
+import { loadSavedTodos, todoStorageKeyForEmail } from './todoStorage';
 
 // Priority options
 const priorities = [
@@ -21,34 +22,9 @@ const priorities = [
   { value: 'low', label: 'Low', color: 'info' },
 ];
 
-const TODO_STORAGE_KEY = 'abroadInquiryTodos';
-
-const loadSavedTodos = () => {
-  try {
-    const savedTodos = localStorage.getItem(TODO_STORAGE_KEY);
-    if (savedTodos === null) return { todos: [], error: '' };
-
-    const parsedTodos = JSON.parse(savedTodos);
-    if (!Array.isArray(parsedTodos) || parsedTodos.some((todo) =>
-      !todo || typeof todo !== 'object' || todo.id == null || typeof todo.text !== 'string'
-    )) {
-      return {
-        todos: [],
-        error: 'Saved tasks have an invalid format. They were left untouched; task editing is disabled to prevent data loss.'
-      };
-    }
-
-    return { todos: parsedTodos, error: '' };
-  } catch {
-    return {
-      todos: [],
-      error: 'Saved tasks could not be read. The stored data was left untouched; task editing is disabled to prevent data loss.'
-    };
-  }
-};
-
-const AbroadInquiryTodo = () => {
-  const [storedTasks] = useState(loadSavedTodos);
+const TodoListForUser = ({ email }) => {
+  const todoStorageKey = todoStorageKeyForEmail(email);
+  const [storedTasks] = useState(() => loadSavedTodos(email));
   const [todos, setTodos] = useState(storedTasks.todos);
   const [storageError, setStorageError] = useState(storedTasks.error);
   const [inputText, setInputText] = useState('');
@@ -65,11 +41,11 @@ const AbroadInquiryTodo = () => {
     if (storageError) return;
 
     try {
-      localStorage.setItem(TODO_STORAGE_KEY, JSON.stringify(todos));
+      localStorage.setItem(todoStorageKey, JSON.stringify(todos));
     } catch {
       setStorageError('Tasks could not be saved to this browser. Changes may not persist.');
     }
-  }, [todos, storageError]);
+  }, [todos, storageError, todoStorageKey]);
 
   // Filter todos
   const filteredTodos = todos.filter(todo => {
@@ -347,6 +323,11 @@ const AbroadInquiryTodo = () => {
       </Paper>
     </Box>
   );
+};
+
+const AbroadInquiryTodo = () => {
+  const email = sessionStorage.getItem('email') || '';
+  return <TodoListForUser key={email.trim().toLowerCase()} email={email} />;
 };
 
 export default AbroadInquiryTodo;

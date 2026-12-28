@@ -140,16 +140,3 @@ export const updateAbroadInquiry = async (id, formData) => {
     });
     return response.data;
 };
-
-// ✅ Get all staff by branchCode
-export const getAllStaffWithBranchCode = async () => {
-    const branchCode = sessionStorage.getItem("branchCode") || "";
-    
-    const response = await axiosInstance.get("/getAllStaffWithBranchCode", {
-      params: {
-        branchCode: branchCode
-      }
-    });
-
-    return response.data;
-};

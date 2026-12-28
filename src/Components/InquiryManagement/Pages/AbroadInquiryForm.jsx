@@ -90,6 +90,29 @@ const initialState = {
   staffName: "",
 };
 
+const FormSectionHeading = ({ title }) => (
+  <Grid item xs={12}>
+    <Box
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        gap: 1,
+        mt: 1,
+        mb: 0.25,
+      }}
+    >
+      <Typography
+        component="h2"
+        variant="subtitle1"
+        sx={{ fontWeight: 700, color: "primary.main", whiteSpace: "nowrap" }}
+      >
+        {title}
+      </Typography>
+      <Box sx={{ flex: 1, height: "1px", bgcolor: "divider" }} />
+    </Box>
+  </Grid>
+);
+
 export default function AbroadInquiryForm({ isPublic = false }) {
   const email = sessionStorage.getItem("email");
   const role = sessionStorage.getItem("role");
@@ -869,14 +892,22 @@ export default function AbroadInquiryForm({ isPublic = false }) {
   const commonFont = { fontFamily: "Poppins, Helvetica, sans-serif" };
 
   return (
-    <Box component="form" onSubmit={handleSubmit}>
+    <Box
+      component="form"
+      onSubmit={handleSubmit}
+      sx={{
+        width: "100%",
+        "& .MuiFormControl-marginNormal": { my: 0.5 },
+      }}
+    >
       <Grid
         container
-        spacing={2}
+        spacing={{ xs: 1, md: 1.5 }}
         className="textField-root"
       >
+        <FormSectionHeading title="Personal" />
         {/* Name */}
-        <Grid item xs={12} sm={2.4}>
+        <Grid item xs={12} sm={6} md={4} lg={3}>
           <TextField
             label="Name"
             name="name"
@@ -887,7 +918,7 @@ export default function AbroadInquiryForm({ isPublic = false }) {
             required
           />
         </Grid>
-        <Grid item xs={12} sm={2.4}>
+        <Grid item xs={12} sm={6} md={4} lg={3}>
           <TextField
             label="Phone No"
             name="phone_no"
@@ -925,7 +956,7 @@ export default function AbroadInquiryForm({ isPublic = false }) {
             }
           />
         </Grid>
-        <Grid item xs={12} sm={2.4}>
+        <Grid item xs={12} sm={6} md={4} lg={3}>
           <TextField
             label="Email"
             name="email"
@@ -936,7 +967,340 @@ export default function AbroadInquiryForm({ isPublic = false }) {
             required
           />
         </Grid>
-        <Grid item xs={12} sm={2.4}>
+        {/* Passport Information */}
+        <Grid item xs={12} sm={6} md={4} lg={3}>
+          <TextField
+            label="Do you have Passport?"
+            name="hasPassport"
+            value={form.hasPassport || ""}
+            onChange={handleChange}
+            fullWidth
+            margin="normal"
+            select
+          >
+            <MenuItem value="">Select</MenuItem>
+            <MenuItem value="Yes">Yes</MenuItem>
+            <MenuItem value="No">No</MenuItem>
+          </TextField>
+        </Grid>
+
+        {form.hasPassport === "Yes" && (
+          <Grid item xs={12} sm={6} md={4} lg={3}>
+            <TextField
+              label="Passport Number"
+              name="passportNo"
+              value={form.passportNo || ""}
+              onChange={handleChange}
+              fullWidth
+              margin="normal"
+            />
+          </Grid>
+        )}
+        <FormSectionHeading title="Education" />
+        <Grid item xs={12} sm={6} md={4} lg={3}>
+          <TextField
+            label="Passout Course"
+            name="passoutCourse"
+            value={form.passoutCourse}
+            onChange={handleChange}
+            fullWidth
+            margin="normal"
+            select
+          >
+            <MenuItem value="">Select</MenuItem>
+            {[
+              "10th",
+              "12th",
+              "ITI",
+              "Diploma",
+              "BA",
+              "B.Com",
+              "B.Sc",
+              "BBA",
+              "BCA",
+              "MA",
+              "M.Com",
+              "MSc",
+              "PHD",
+              "BE",
+              "B.Tech",
+              "M.Tech",
+              "ME",
+              "Other",
+            ].map((course) => (
+              <MenuItem key={course} value={course}>
+                {course}
+              </MenuItem>
+            ))}
+          </TextField>
+        </Grid>
+        <Grid item xs={12} sm={6} md={4} lg={3}>
+          <TextField
+            label="Percentage"
+            name="percentage"
+            value={form.percentage}
+            onChange={handleChange}
+            fullWidth
+            margin="normal"
+          />
+        </Grid>
+
+        <FormSectionHeading title="Study Preference" />
+        <Grid item xs={12} sm={6} md={4} lg={3}>
+          <TextField
+            label="Apply For"
+            name="applyFor"
+            value={form.applyFor}
+            onChange={handleChange}
+            fullWidth
+            margin="normal"
+            select
+            required
+          >
+            <MenuItem value="">Select</MenuItem>
+            <MenuItem value="Certificate">Certificate</MenuItem>
+            <MenuItem value="Diploma">Diploma</MenuItem>
+            <MenuItem value="UG">UG</MenuItem>
+            <MenuItem value="PG">PG</MenuItem>
+            <MenuItem value="PHD">PHD</MenuItem>
+            <MenuItem value="Visa Application">Visa Application</MenuItem>
+            <MenuItem value="Passport">Passport</MenuItem>
+            <MenuItem value="Job Abroad">Job Abroad</MenuItem>
+          </TextField>
+        </Grid>
+
+        <Grid item xs={12} sm={6} md={4} lg={3}>
+          <TextField
+            label="Stream"
+            name="stream"
+            value={form.stream || ""}
+            onChange={handleChange}
+            fullWidth
+            margin="normal"
+            select
+            required
+            // error={!form.stream}
+            // helperText={!form.stream ? 'Stream is required' : ''}
+          >
+            <MenuItem value="">Select</MenuItem>
+            {streamOptions.map((stream) => (
+              <MenuItem key={stream.id} value={String(stream.id)}>
+                {stream.streamName || stream.name || "Unnamed Stream"}
+              </MenuItem>
+            ))}
+          </TextField>
+        </Grid>
+
+        <Grid item xs={12} sm={6} md={4} lg={3}>
+          <TextField
+            label="Course"
+            name="course"
+            value={form.course}
+            onChange={handleChange}
+            fullWidth
+            margin="normal"
+            select
+          >
+            <MenuItem value="">Select</MenuItem>
+            {courseOptions.map((course) => (
+              <MenuItem key={course.id} value={course.courseName}>
+                {course.courseName}
+              </MenuItem>
+            ))}
+          </TextField>
+        </Grid>
+                    <Grid item xs={12} sm={6} md={4} lg={3}>
+              <TextField
+                label="Continent"
+                name="continent"
+                value={form.continent}
+                onChange={handleChange}
+                fullWidth
+                margin="normal"
+                select
+              >
+                <MenuItem value="">Select</MenuItem>
+                {continentOptions.map((c) => (
+                  <MenuItem key={c.id} value={String(c.id)}>
+                    {c.continentname || c.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
+              <TextField
+                label="Country"
+                name="country"
+                value={form.country}
+                onChange={handleChange}
+                fullWidth
+                margin="normal"
+                select
+              >
+                <MenuItem value="">Select</MenuItem>
+                {countryOptions.map((c) => (
+                  <MenuItem key={c.id} value={String(c.id)}>
+                    {c.country || c.countryname || c.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
+              <TextField
+                label="State"
+                name="state"
+                value={form.state}
+                onChange={handleChange}
+                fullWidth
+                margin="normal"
+                select
+                required
+              >
+                <MenuItem value="">Select</MenuItem>
+                {stateOptions.map((state) => (
+                  <MenuItem key={state.id} value={state.id}>
+                    {state.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
+              <TextField
+                label="City"
+                name="city"
+                value={form.city}
+                onChange={handleChange}
+                fullWidth
+                margin="normal"
+                select
+                required
+              >
+                <MenuItem value="">Select</MenuItem>
+                {cityOptions.map((city) => (
+                  <MenuItem key={city.id} value={city.id}>
+                    {city.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
+              <TextField
+                label="University"
+                name="university"
+                value={form.university}
+                onChange={handleChange}
+                fullWidth
+                margin="normal"
+                select
+              >
+                <MenuItem value="">Select</MenuItem>
+                {universityOptions.map((u) => (
+                  <MenuItem key={u.id} value={String(u.id)}>
+                    {u.universityName || u.university || u.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
+              <TextField
+                label="College"
+                name="collage"
+                value={form.collage}
+                onChange={handleChange}
+                fullWidth
+                margin="normal"
+                select
+                required
+              >
+                <MenuItem value="">Select</MenuItem>
+                {collegeOptions.map((college) => (
+                  <MenuItem key={college.id} value={String(college.id)}>
+                    {college.collegeName || college.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+
+        {/* Source Field */}
+        <Grid item xs={12} sm={6} md={4} lg={3}>
+          <TextField
+            label="Source"
+            name="source"
+            value={form.source}
+            onChange={handleChange}
+            fullWidth
+            margin="normal"
+            select
+            required
+          >
+            <MenuItem value="">Select</MenuItem>
+            <MenuItem value="Walk-In">Walk-In</MenuItem>
+            <MenuItem value="Call">Call</MenuItem>
+            <MenuItem value="WhatsApp">WhatsApp</MenuItem>
+            <MenuItem value="Instagram">Instagram</MenuItem>
+            <MenuItem value="TV Ads">TV Ads</MenuItem>
+            <MenuItem value="NewsPaper">NewsPaper</MenuItem>
+            <MenuItem value="Facebook">Facebook</MenuItem>
+            <MenuItem value="Youtube">Youtube</MenuItem>
+          </TextField>
+        </Grid>
+
+        {/* <Grid item xs={12} sm={6} md={4} lg={3}>
+          <TextField
+            label="Conducted By"
+            name="conductBy"
+            value={form.conductBy || ''}
+            onChange={handleChange}
+            fullWidth
+            margin="normal"
+            select
+            required
+          >
+            <MenuItem value="">Select</MenuItem>
+            {conductByOptions.map((item) => (
+              <MenuItem key={item.id} value={item.name}>
+                {item.name}
+              </MenuItem>
+            ))}
+          </TextField>
+        </Grid> */}
+
+        {role === "staff" && (
+          <Grid item xs={12} sm={6} md={4} lg={3}>
+            <TextField
+              label="Staff"
+              name="staffName"
+              value={form.staffName || ""}
+              onChange={handleChange}
+              fullWidth
+              margin="normal"
+              select
+              required
+              helperText={
+                branchCodeByEmail ? undefined : "No branch code found for user"
+              }
+            >
+              <MenuItem value="">Select</MenuItem>
+              {email &&
+                !isPublic &&
+                sessionStorage.getItem("staffName") &&
+                !staffOptions.some(
+                  (staff) => staff.email?.toLowerCase() === email.toLowerCase(),
+                ) && (
+                  <MenuItem value={email}>
+                    {sessionStorage.getItem("staffName")}
+                  </MenuItem>
+                )}
+              {staffOptions.map((staff) => (
+                <MenuItem key={staff.id || staff.email} value={staff.email}>
+                  {staff.name}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Grid>
+        )}
+
+        <Grid item xs={12} sm={6} md={4} lg={3}>
           <TextField
             label="Status"
             name="status"
@@ -1029,341 +1393,7 @@ export default function AbroadInquiryForm({ isPublic = false }) {
             </MenuItem>
           </TextField>
         </Grid>
-
-        {/* Passport Information */}
-        <Grid item xs={12} sm={2.4}>
-          <TextField
-            label="Do you have Passport?"
-            name="hasPassport"
-            value={form.hasPassport || ""}
-            onChange={handleChange}
-            fullWidth
-            margin="normal"
-            select
-          >
-            <MenuItem value="">Select</MenuItem>
-            <MenuItem value="Yes">Yes</MenuItem>
-            <MenuItem value="No">No</MenuItem>
-          </TextField>
-        </Grid>
-
-        {form.hasPassport === "Yes" && (
-          <Grid item xs={12} sm={2.4}>
-            <TextField
-              label="Passport Number"
-              name="passportNo"
-              value={form.passportNo || ""}
-              onChange={handleChange}
-              fullWidth
-              margin="normal"
-            />
-          </Grid>
-        )}
-        <Grid item xs={12} sm={2.4}>
-          <TextField
-            label="Passout Course"
-            name="passoutCourse"
-            value={form.passoutCourse}
-            onChange={handleChange}
-            fullWidth
-            margin="normal"
-            select
-          >
-            <MenuItem value="">Select</MenuItem>
-            {[
-              "10th",
-              "12th",
-              "ITI",
-              "Diploma",
-              "BA",
-              "B.Com",
-              "B.Sc",
-              "BBA",
-              "BCA",
-              "MA",
-              "M.Com",
-              "MSc",
-              "PHD",
-              "BE",
-              "B.Tech",
-              "M.Tech",
-              "ME",
-              "Other",
-            ].map((course) => (
-              <MenuItem key={course} value={course}>
-                {course}
-              </MenuItem>
-            ))}
-          </TextField>
-        </Grid>
-        <Grid item xs={12} sm={2.4}>
-          <TextField
-            label="Percentage"
-            name="percentage"
-            value={form.percentage}
-            onChange={handleChange}
-            fullWidth
-            margin="normal"
-          />
-        </Grid>
-
-        <Grid item xs={12} sm={2.4}>
-          <TextField
-            label="Apply For"
-            name="applyFor"
-            value={form.applyFor}
-            onChange={handleChange}
-            fullWidth
-            margin="normal"
-            select
-            required
-          >
-            <MenuItem value="">Select</MenuItem>
-            <MenuItem value="Certificate">Certificate</MenuItem>
-            <MenuItem value="Diploma">Diploma</MenuItem>
-            <MenuItem value="UG">UG</MenuItem>
-            <MenuItem value="PG">PG</MenuItem>
-            <MenuItem value="PHD">PHD</MenuItem>
-            <MenuItem value="Visa Application">Visa Application</MenuItem>
-            <MenuItem value="Passport">Passport</MenuItem>
-            <MenuItem value="Job Abroad">Job Abroad</MenuItem>
-          </TextField>
-        </Grid>
-
-        <Grid item xs={12} sm={2.4}>
-          <TextField
-            label="Stream"
-            name="stream"
-            value={form.stream || ""}
-            onChange={handleChange}
-            fullWidth
-            margin="normal"
-            select
-            required
-            // error={!form.stream}
-            // helperText={!form.stream ? 'Stream is required' : ''}
-          >
-            <MenuItem value="">Select</MenuItem>
-            {streamOptions.map((stream) => (
-              <MenuItem key={stream.id} value={String(stream.id)}>
-                {stream.streamName || stream.name || "Unnamed Stream"}
-              </MenuItem>
-            ))}
-          </TextField>
-        </Grid>
-
-        <Grid item xs={12} sm={2.4}>
-          <TextField
-            label="Course"
-            name="course"
-            value={form.course}
-            onChange={handleChange}
-            fullWidth
-            margin="normal"
-            select
-          >
-            <MenuItem value="">Select</MenuItem>
-            {courseOptions.map((course) => (
-              <MenuItem key={course.id} value={course.courseName}>
-                {course.courseName}
-              </MenuItem>
-            ))}
-          </TextField>
-        </Grid>
-                    <Grid item xs={12} sm={2.4}>
-              <TextField
-                label="Continent"
-                name="continent"
-                value={form.continent}
-                onChange={handleChange}
-                fullWidth
-                margin="normal"
-                select
-              >
-                <MenuItem value="">Select</MenuItem>
-                {continentOptions.map((c) => (
-                  <MenuItem key={c.id} value={String(c.id)}>
-                    {c.continentname || c.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-            <Grid item xs={12} sm={2.4}>
-              <TextField
-                label="Country"
-                name="country"
-                value={form.country}
-                onChange={handleChange}
-                fullWidth
-                margin="normal"
-                select
-              >
-                <MenuItem value="">Select</MenuItem>
-                {countryOptions.map((c) => (
-                  <MenuItem key={c.id} value={String(c.id)}>
-                    {c.country || c.countryname || c.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-            <Grid item xs={12} sm={2.4}>
-              <TextField
-                label="State"
-                name="state"
-                value={form.state}
-                onChange={handleChange}
-                fullWidth
-                margin="normal"
-                select
-                required
-              >
-                <MenuItem value="">Select</MenuItem>
-                {stateOptions.map((state) => (
-                  <MenuItem key={state.id} value={state.id}>
-                    {state.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-            <Grid item xs={12} sm={2.4}>
-              <TextField
-                label="City"
-                name="city"
-                value={form.city}
-                onChange={handleChange}
-                fullWidth
-                margin="normal"
-                select
-                required
-              >
-                <MenuItem value="">Select</MenuItem>
-                {cityOptions.map((city) => (
-                  <MenuItem key={city.id} value={city.id}>
-                    {city.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-            <Grid item xs={12} sm={2.4}>
-              <TextField
-                label="University"
-                name="university"
-                value={form.university}
-                onChange={handleChange}
-                fullWidth
-                margin="normal"
-                select
-              >
-                <MenuItem value="">Select</MenuItem>
-                {universityOptions.map((u) => (
-                  <MenuItem key={u.id} value={String(u.id)}>
-                    {u.universityName || u.university || u.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-            <Grid item xs={12} sm={2.4}>
-              <TextField
-                label="College"
-                name="collage"
-                value={form.collage}
-                onChange={handleChange}
-                fullWidth
-                margin="normal"
-                select
-                required
-              >
-                <MenuItem value="">Select</MenuItem>
-                {collegeOptions.map((college) => (
-                  <MenuItem key={college.id} value={String(college.id)}>
-                    {college.collegeName || college.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-
-        {/* Source Field */}
-        <Grid item xs={12} sm={2.4}>
-          <TextField
-            label="Source"
-            name="source"
-            value={form.source}
-            onChange={handleChange}
-            fullWidth
-            margin="normal"
-            select
-            required
-          >
-            <MenuItem value="">Select</MenuItem>
-            <MenuItem value="Walk-In">Walk-In</MenuItem>
-            <MenuItem value="Call">Call</MenuItem>
-            <MenuItem value="WhatsApp">WhatsApp</MenuItem>
-            <MenuItem value="Instagram">Instagram</MenuItem>
-            <MenuItem value="TV Ads">TV Ads</MenuItem>
-            <MenuItem value="NewsPaper">NewsPaper</MenuItem>
-            <MenuItem value="Facebook">Facebook</MenuItem>
-            <MenuItem value="Youtube">Youtube</MenuItem>
-          </TextField>
-        </Grid>
-
-        {/* <Grid item xs={12} sm={2.4}>
-          <TextField
-            label="Conducted By"
-            name="conductBy"
-            value={form.conductBy || ''}
-            onChange={handleChange}
-            fullWidth
-            margin="normal"
-            select
-            required
-          >
-            <MenuItem value="">Select</MenuItem>
-            {conductByOptions.map((item) => (
-              <MenuItem key={item.id} value={item.name}>
-                {item.name}
-              </MenuItem>
-            ))}
-          </TextField>
-        </Grid> */}
-
-        {role === "staff" && (
-          <Grid item xs={12} sm={2.4}>
-            <TextField
-              label="Staff"
-              name="staffName"
-              value={form.staffName || ""}
-              onChange={handleChange}
-              fullWidth
-              margin="normal"
-              select
-              required
-              helperText={
-                branchCodeByEmail ? undefined : "No branch code found for user"
-              }
-            >
-              <MenuItem value="">Select</MenuItem>
-              {email &&
-                !isPublic &&
-                sessionStorage.getItem("staffName") &&
-                !staffOptions.some(
-                  (staff) => staff.email?.toLowerCase() === email.toLowerCase(),
-                ) && (
-                  <MenuItem value={email}>
-                    {sessionStorage.getItem("staffName")}
-                  </MenuItem>
-                )}
-              {staffOptions.map((staff) => (
-                <MenuItem key={staff.id || staff.email} value={staff.email}>
-                  {staff.name}
-                </MenuItem>
-              ))}
-            </TextField>
-          </Grid>
-        )}
-
-        {/* Status Field */}
-
-        <Grid item xs={12} sm={2.4}>
+        <Grid item xs={12} sm={6} md={4} lg={3}>
           <TextField
             label="Remarks"
             name="remark"
@@ -1374,22 +1404,20 @@ export default function AbroadInquiryForm({ isPublic = false }) {
           />
         </Grid>
         <Grid item xs={12}>
-          <Typography
+          <Button
+            type="button"
             onClick={() => setShowMore(!showMore)}
-            sx={{
-              cursor: "pointer",
-              fontWeight: 600,
-              color: showMore ? "red" : "green",
-              mt: 2,
-            }}
+            size="small"
+            sx={{ mt: 0.5, fontWeight: 600, textTransform: "none" }}
           >
-            {showMore ? "See Less ▲" : "See More ▼"}
-          </Typography>
+            {showMore ? "Hide additional details ▲" : "Show additional details ▼"}
+          </Button>
         </Grid>
 
         {showMore && (
           <>
-            <Grid item xs={12} sm={2.4}>
+            <FormSectionHeading title="Personal" />
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Gender"
                 name="gender"
@@ -1405,7 +1433,7 @@ export default function AbroadInquiryForm({ isPublic = false }) {
                 <MenuItem value="Other">Other</MenuItem>
               </TextField>
             </Grid>
-            <Grid item xs={12} sm={2.4}>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="DOB"
                 name="dob"
@@ -1417,7 +1445,8 @@ export default function AbroadInquiryForm({ isPublic = false }) {
                 InputLabelProps={{ shrink: true }}
               />
             </Grid>
-            <Grid item xs={12} sm={2.4}>
+            <FormSectionHeading title="Education" />
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Passout Year"
                 name="passoutYear"
@@ -1445,7 +1474,7 @@ export default function AbroadInquiryForm({ isPublic = false }) {
             </Grid>
 
             {/* GAP Information */}
-            <Grid item xs={12} sm={2.4}>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Have GAP in Education?"
                 name="gap"
@@ -1462,7 +1491,7 @@ export default function AbroadInquiryForm({ isPublic = false }) {
             </Grid>
 
             {form.gap === "Yes" && (
-              <Grid item xs={12} sm={2.4}>
+              <Grid item xs={12} sm={6} md={4} lg={3}>
                 <TextField
                   label="GAP Year"
                   name="gapYear"
@@ -1483,7 +1512,8 @@ export default function AbroadInquiryForm({ isPublic = false }) {
                 </TextField>
               </Grid>
             )}
-            <Grid item xs={12} sm={2.4}>
+            <FormSectionHeading title="Personal" />
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="House/Flat No."
                 name="houseNo"
@@ -1493,7 +1523,7 @@ export default function AbroadInquiryForm({ isPublic = false }) {
                 margin="normal"
               />
             </Grid>
-            <Grid item xs={12} sm={2.4}>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Street Name"
                 name="street"
@@ -1503,7 +1533,7 @@ export default function AbroadInquiryForm({ isPublic = false }) {
                 margin="normal"
               />
             </Grid>
-            <Grid item xs={12} sm={2.4}>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Landmark"
                 name="landmark"
@@ -1514,7 +1544,7 @@ export default function AbroadInquiryForm({ isPublic = false }) {
               />
             </Grid>
 
-            <Grid item xs={12} sm={2.4}>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Pincode"
                 name="pincode"
@@ -1525,9 +1555,10 @@ export default function AbroadInquiryForm({ isPublic = false }) {
               />
             </Grid>
 
+            <FormSectionHeading title="Family" />
             {/* Last Row - Occupation, Income, Upload & Submit */}
             {/* Last Row - Occupation, Income, Upload & Submit */}
-            <Grid item xs={12} sm={2.4}>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Father's Occupation"
                 name="fathersOccupation"
@@ -1537,7 +1568,7 @@ export default function AbroadInquiryForm({ isPublic = false }) {
                 margin="normal"
               />
             </Grid>
-            <Grid item xs={12} sm={2.4}>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Father's Income"
                 name="fathersIncome"
@@ -1548,7 +1579,7 @@ export default function AbroadInquiryForm({ isPublic = false }) {
                 type="number"
               />
             </Grid>
-            <Grid item xs={12} sm={2.4}>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Father's Phone Number"
                 name="fatherNumber"
@@ -1560,7 +1591,7 @@ export default function AbroadInquiryForm({ isPublic = false }) {
             </Grid>
 
             {/* ITR Fields */}
-            <Grid item xs={12} sm={2.4}>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Father's ITR"
                 name="fatherITR"
@@ -1578,7 +1609,7 @@ export default function AbroadInquiryForm({ isPublic = false }) {
 
             {form.fatherITR === "Yes" && (
               <>
-                <Grid item xs={12} sm={2.4}>
+                <Grid item xs={12} sm={6} md={4} lg={3}>
                   <TextField
                     label="ITR Amount"
                     name="amountITR"
@@ -1589,7 +1620,7 @@ export default function AbroadInquiryForm({ isPublic = false }) {
                     type="number"
                   />
                 </Grid>
-                <Grid item xs={12} sm={2.4}>
+                <Grid item xs={12} sm={6} md={4} lg={3}>
                   <TextField
                     label="ITR Year"
                     name="yearITR"
@@ -1610,7 +1641,7 @@ export default function AbroadInquiryForm({ isPublic = false }) {
               </>
             )}
 
-            <Grid item xs={12} sm={2.4}>
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <TextField
                 label="Loan Requirement"
                 name="loanRequirement"
@@ -1637,7 +1668,7 @@ export default function AbroadInquiryForm({ isPublic = false }) {
 
             {form.loanRequirement === "Yes" && (
               <>
-                <Grid item xs={12} sm={2.4}>
+                <Grid item xs={12} sm={6} md={4} lg={3}>
                   <TextField
                     label="Loan Amount"
                     name="amount"
@@ -1650,7 +1681,7 @@ export default function AbroadInquiryForm({ isPublic = false }) {
                     inputProps={{ min: 0 }}
                   />
                 </Grid>
-                <Grid item xs={12} sm={2.4}>
+                <Grid item xs={12} sm={6} md={4} lg={3}>
                   <TextField
                     label="Loan Year"
                     name="year"
@@ -1671,7 +1702,8 @@ export default function AbroadInquiryForm({ isPublic = false }) {
                 </Grid>
               </>
             )}
-            <Grid item xs={12} sm={2.4}>
+            <FormSectionHeading title="Documents" />
+            <Grid item xs={12} sm={6} md={4} lg={3}>
               <Grid container spacing={1} alignItems="center">
                 <Grid item xs={12}>
                   <Button
@@ -1830,8 +1862,13 @@ export default function AbroadInquiryForm({ isPublic = false }) {
             variant="contained"
             color="primary"
             disabled={loading}
-            fullWidth
-            sx={{ mt: 1, fontFamily: "Poppins", borderRadius: 2 }}
+            sx={{
+              mt: 1,
+              fontFamily: "Poppins",
+              borderRadius: 2,
+              width: { xs: "100%", sm: "auto" },
+              minWidth: { sm: 180 },
+            }}
           >
             {loading ? "Submitting..." : "Submit"}
           </Button>
