@@ -17,3 +17,18 @@
   `/dashboard/course/by-month`, and `/dashboard/conduct/by-month`). Add
   optional `branchCode` filtering to `/inquiry-counts` if branch-specific
   daily counts are required.
+
+# Application backend changes needed
+
+- `GET /admissionForms/statusCount` must scope counts by the authenticated
+  caller or accept and enforce server-side `branchCode`/`email` filters.
+  Branch and staff counts must never be global. The frontend derives branch
+  and staff counts from scoped application lists until the backend
+  authorization/filtering contract is verified.
+
+- `PUT /admissionForms/update/{id}` in MASTER overwrites `createdByEmail`
+  and `role` with the editor's request parameters in both the controller
+  and `AbroadAdmissionFormServiceImpl`. This changes the record's original
+  creator/audit attribution instead of preserving it. Preserve the existing
+  creator and branch metadata during updates, and accept `role`/`email`
+  only for authorization.

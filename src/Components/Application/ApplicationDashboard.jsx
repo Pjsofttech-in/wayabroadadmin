@@ -14,18 +14,6 @@ import {
   getApplicationStatusCounts,
 } from './AbroadApplicationService';
 
-// ✅ Helper function for status color
-const getStatusColor = (status, theme) =>
-  ({
-    'New': theme.palette.primary.main,
-    'In Progress': theme.palette.warning.main,
-    'Resolved': theme.palette.success.main,
-    'Closed': theme.palette.error.main,
-    'Reopened': theme.palette.info.main,
-    'Pending': theme.palette.secondary.main,
-  }[status] || theme.palette.grey[500]);
-
-
 // ✅ Card for status/stat display
 const StatusCard = ({ title, value, color = 'primary' }) => (
   <Card
@@ -441,19 +429,6 @@ export default function ApplicationDashboard() {
       status: key
     }))
   );
-  const [inquiryStats, setInquiryStats] = useState({
-    totalInquiries: 0,
-    activeInquiries: 0,
-    newThisMonth: 0,
-    conversionRate: 0,
-    countsByPeriod: {
-      today: 0,
-      last7Days: 0,
-      last30Days: 0,
-      last365Days: 0,
-      total: 0
-    }
-  });
   const [, setInquiryCountsData] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -463,21 +438,25 @@ export default function ApplicationDashboard() {
       try {
         setIsLoading(true);
         let response;
-        
-        // For admin, use the selected branch if any
-        if (isAdmin) {
+
+        if (!isAdmin && userBranch) {
+          const applications = await getAdmissionFormsByBranch(userBranch);
+          const statusCounts = (Array.isArray(applications) ? applications : []).reduce(
+            (counts, application) => {
+              const status = String(application?.status || '').trim();
+              if (status) counts[status] = (counts[status] || 0) + 1;
+              return counts;
+            },
+            {}
+          );
+          response = {
+            statusCounts,
+            total: Object.values(statusCounts).reduce((sum, count) => sum + count, 0)
+          };
+        } else if (isAdmin) {
           response = await getApplicationStatusCounts(selectedBranch || '');
-        } 
-        // For branch users, use their branch code
-        else if (userBranch) {
-          response = await getApplicationStatusCounts(userBranch);
-        }
-        // For staff, use their email
-        else if (userEmail) {
-          response = await getApplicationStatusCounts('', userEmail);
         } else {
-          // Default to empty response if no user info is available
-          response = { statusCounts: {} };
+          response = { statusCounts: {}, total: 0 };
         }
         
         if (response && response.statusCounts) {
@@ -573,14 +552,23 @@ export default function ApplicationDashboard() {
   // Add: fetchInquiryStats helper to normalize backend response
   const fetchInquiryStats = async (branchCode) => {
     try {
-      // Use the existing API helper to get counts; the API supports branchCode or email
       let resp;
-      if (isAdmin) {
+      if (!isAdmin && userBranch) {
+        const applications = await getAdmissionFormsByBranch(userBranch);
+        const statusCounts = (Array.isArray(applications) ? applications : []).reduce(
+          (counts, application) => {
+            const status = String(application?.status || '').trim();
+            if (status) counts[status] = (counts[status] || 0) + 1;
+            return counts;
+          },
+          {}
+        );
+        resp = {
+          statusCounts,
+          total: Object.values(statusCounts).reduce((sum, count) => sum + count, 0)
+        };
+      } else if (isAdmin) {
         resp = await getApplicationStatusCounts(branchCode || '');
-      } else if (userBranch) {
-        resp = await getApplicationStatusCounts(userBranch);
-      } else if (userEmail) {
-        resp = await getApplicationStatusCounts('', userEmail);
       } else {
         resp = { statusCounts: {}, total: 0 };
       }
@@ -621,7 +609,6 @@ export default function ApplicationDashboard() {
       try {
         setIsLoading(true);
         const statsData = await fetchInquiryStats(selectedBranch || undefined);
-        setInquiryStats(statsData);
 
         // Format time period data for the graph
         const timePeriodData = [
@@ -656,9 +643,12 @@ export default function ApplicationDashboard() {
     const loadTimelineApplications = async () => {
       try {
         setIsTimelineLoading(true);
-        const response = !isAdmin && userBranch
-          ? await getAdmissionFormsByBranch(userBranch)
-          : await getAllAdmissionForms();
+        let response;
+        if (!isAdmin && userBranch) {
+          response = await getAdmissionFormsByBranch(userBranch);
+        } else {
+          response = await getAllAdmissionForms();
+        }
         const applications = Array.isArray(response)
           ? response
           : Array.isArray(response?.data)
@@ -669,13 +659,7 @@ export default function ApplicationDashboard() {
 
         const scopedApplications = selectedBranch
           ? applications.filter((application) => application?.branchCode === selectedBranch)
-          : !isAdmin && userEmail
-            ? applications.filter((application) => {
-                const email = userEmail.toLowerCase();
-                return application?.createdByEmail?.toLowerCase() === email
-                  || application?.assignedStaffEmail?.toLowerCase() === email;
-              })
-            : applications;
+          : applications;
         const { data, granularity } = buildApplicationsTimeline(scopedApplications);
 
         if (isActive) {

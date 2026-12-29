@@ -12,7 +12,8 @@ import {
   MenuItem,
   Select
 } from "@mui/material";
-import { getPersonalAcademicInfo, updateAdmissionForm, getAllAdmissionForms, getAdmissionFormsByBranch, getApplicationStatusCounts } from './AbroadApplicationService';
+import { getAllAdmissionForms, getAdmissionFormsByBranch, getApplicationStatusCounts } from './AbroadApplicationService';
+import { getAssignedStaffValue, loadScopedApplications } from './applicationScope';
 import ApplicationEditDialog from './ApplicationEditDialog';
 import ApplicationFilter from './ApplicationFilter';
 
@@ -20,20 +21,28 @@ const ApplicationList = () => {
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedBranch, setSelectedBranch] = useState('');
-  const [branches, setBranches] = useState([]);
-  
-  const [branchLoading, setBranchLoading] = useState(false);
   const [editingApplication, setEditingApplication] = useState(null);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [statusCounts, setStatusCounts] = useState(null);
   const [statusLoading, setStatusLoading] = useState(false);
+  const assignedStaffOptions = useMemo(() => {
+    const uniqueStaff = new Map();
+    applications.forEach(app => {
+      const name = String(app.assignedStaffName || '').trim();
+      const email = String(app.assignedStaffEmail || '').trim();
+      const value = name || email;
+      if (value) uniqueStaff.set(value, value);
+    });
+    return Array.from(uniqueStaff.entries()).map(([id, name]) => ({ id, name }));
+  }, [applications]);
   
   // Filter state
   const [filters, setFilters] = useState({
     country: '',
     university: '',
     status: '',
-    search: ''
+    search: '',
+    assignedStaff: ''
   });
   
   // Extract unique countries and universities for filter options
@@ -52,23 +61,29 @@ const ApplicationList = () => {
   const fetchApplications = async (branchCode = selectedBranch) => {
     try {
       setLoading(true);
-      
-      // Branch and Staff request only their own branch
-      const isAdmin = sessionStorage.getItem('role') === 'superAdmin';
+
+      const role = sessionStorage.getItem('role');
       const ownBranch = sessionStorage.getItem('branchCode');
-      if (!isAdmin) branchCode = ownBranch;
-      const data = !isAdmin && ownBranch
-        ? await getAdmissionFormsByBranch(ownBranch)
-        : await getAllAdmissionForms();
-      
-      // Filter by branch if specified
+      const ownEmail = sessionStorage.getItem('email');
+      const data = await loadScopedApplications(
+        { role, branchCode: ownBranch, email: ownEmail },
+        {
+          getAll: getAllAdmissionForms,
+          getByBranch: getAdmissionFormsByBranch
+        }
+      );
+
       let filteredData = data;
-      if (branchCode) {
+      if (role === 'branch' && ownBranch) {
+        filteredData = data.filter(app => app.branchCode === ownBranch);
+      } else if (role === 'staff') {
+        filteredData = data;
+      } else if (role === 'superAdmin' && branchCode) {
         filteredData = data.filter(app => app.branchCode === branchCode);
       }
 
       setApplications(filteredData);
-    } catch (error) {
+    } catch {
       message.error("Failed to load applications");
       setApplications([]);
     } finally {
@@ -78,44 +93,23 @@ const ApplicationList = () => {
 
   const fetchBranches = async () => {
     try {
-      setBranchLoading(true);
+      const role = sessionStorage.getItem("role");
+      const ownBranch = sessionStorage.getItem("branchCode");
 
-      // Fetch all applications to extract unique branches
-      const ownCode = sessionStorage.getItem("role") === "superAdmin"
-        ? null
-        : sessionStorage.getItem("branchCode");
-      const allApplications = ownCode
-        ? await getAdmissionFormsByBranch(ownCode)
-        : await getAllAdmissionForms();
-      
-      // Extract unique branches from applications
-      const branchSet = new Set();
-      allApplications.forEach(app => {
-        if (app.branchCode) {
-          branchSet.add(JSON.stringify({
-            id: app.branchCode,
-            name: app.branchCode // You might want to map this to actual branch names
-          }));
-        }
-      });
-      
-      const branchesData = Array.from(branchSet).map(b => JSON.parse(b));
-      setBranches(branchesData);
-
-      // Auto-select user's branch if available
-      const userBranch = sessionStorage.getItem("branchCode");
-      if (userBranch) {
-        setSelectedBranch(userBranch);
-        await fetchApplications(userBranch);
-      } else {
-        // If no user branch, load all applications
+      if (role === 'superAdmin') {
         await fetchApplications();
+      } else if (role === 'branch' && ownBranch) {
+        setSelectedBranch(ownBranch);
+        await fetchApplications(ownBranch);
+      } else if (role === 'staff') {
+        setSelectedBranch(ownBranch || '');
+        await fetchApplications();
+      } else {
+        setApplications([]);
       }
-    } catch (error) {
+    } catch {
       message.error("Failed to load branches");
       await fetchApplications(); // Still try to load applications
-    } finally {
-      setBranchLoading(false);
     }
   };
 
@@ -125,37 +119,49 @@ const ApplicationList = () => {
   }, []);
 
   // Handle branch change
-  const fetchStatusCounts = async () => {
+  const fetchStatusCounts = async (branchCode = selectedBranch) => {
     try {
       setStatusLoading(true);
-      // Get user's info from session storage
+      const role = sessionStorage.getItem('role') || '';
       const userBranch = sessionStorage.getItem('branchCode') || '';
-      const userEmail = sessionStorage.getItem('email') || '';
-      const userRole = sessionStorage.getItem('role') || '';
-      
+
       let counts;
-      
-      // For admin users
-      if (userRole === 'superAdmin') {
-        // If admin has selected a specific branch, show only that branch's counts
-        if (selectedBranch) {
-          counts = await getApplicationStatusCounts(selectedBranch);
-        } 
-        // If no branch selected, show all counts (admin can see all)
-        else {
+
+      if (role === 'superAdmin') {
+        if (branchCode) {
+          counts = await getApplicationStatusCounts(branchCode);
+        } else {
           counts = await getApplicationStatusCounts();
         }
-      }
-      // For branch users, always filter by their branch
-      else if (userBranch) {
-        counts = await getApplicationStatusCounts(userBranch);
-      }
-      // For staff users, filter by their email
-      else if (userEmail) {
-        counts = await getApplicationStatusCounts('', userEmail);
-      }
-      // Fallback (shouldn't normally reach here)
-      else {
+      } else if (role === 'branch' && userBranch) {
+        const applications = await getAdmissionFormsByBranch(userBranch);
+        const statusCounts = (Array.isArray(applications) ? applications : []).reduce(
+          (result, application) => {
+            const status = String(application?.status || '').trim();
+            if (status) result[status] = (result[status] || 0) + 1;
+            return result;
+          },
+          {}
+        );
+        counts = {
+          statusCounts,
+          total: Object.values(statusCounts).reduce((sum, count) => sum + count, 0)
+        };
+      } else if (role === 'staff' && userBranch) {
+        const applications = await getAdmissionFormsByBranch(userBranch);
+        const statusCounts = (Array.isArray(applications) ? applications : []).reduce(
+          (result, application) => {
+            const status = String(application?.status || '').trim();
+            if (status) result[status] = (result[status] || 0) + 1;
+            return result;
+          },
+          {}
+        );
+        counts = {
+          statusCounts,
+          total: Object.values(statusCounts).reduce((sum, count) => sum + count, 0)
+        };
+      } else {
         counts = { statusCounts: {}, total: 0 };
       }
       
@@ -168,15 +174,6 @@ const ApplicationList = () => {
     }
   };
 
-  const handleBranchChange = async (event) => {
-    const branchCode = event.target.value;
-    setSelectedBranch(branchCode);
-    await Promise.all([
-      fetchApplications(branchCode),
-      fetchStatusCounts()
-    ]);
-  };
-
   const handleEditClick = (e, application) => {
     e.preventDefault();
     e.stopPropagation();
@@ -184,20 +181,10 @@ const ApplicationList = () => {
     setIsEditDialogOpen(true);
   };
 
-  const handleSaveApplication = async (updatedData) => {
+  const handleSaveApplication = async () => {
     try {
-      // Get user role and email from session storage or context
-      const userRole = sessionStorage.getItem('role') || 'admin'; // Default to 'admin' if not found
-      const userEmail = sessionStorage.getItem('email') || ''; // Get user's email
-      
-      // Call your API to update the application
-      await updateAdmissionForm(editingApplication.id, updatedData, userRole, userEmail);
-      
-      // Update the local state
-      setApplications(prev => prev.map(app => 
-        app.id === editingApplication.id ? { ...app, ...updatedData } : app
-      ));
-      
+      await fetchApplications(selectedBranch);
+      await fetchStatusCounts();
       message.success('Application updated successfully');
       return true;
     } catch (error) {
@@ -384,6 +371,13 @@ const ApplicationList = () => {
       
       // Filter by status
       if (filters.status && app.status !== filters.status) return false;
+
+      // The MASTER entity has no conductBy/conductedBy field.
+      // Filter by the entity's assignedStaffName field, with email as fallback.
+      if (filters.assignedStaff) {
+        const assignedStaff = getAssignedStaffValue(app);
+        if (assignedStaff !== filters.assignedStaff) return false;
+      }
       
       // Search by name or email
       if (filters.search) {
@@ -417,7 +411,8 @@ const ApplicationList = () => {
       country: '',
       university: '',
       status: '',
-      search: ''
+      search: '',
+      assignedStaff: ''
     });
   };
 
@@ -555,6 +550,7 @@ const ApplicationList = () => {
         onReset={resetFilters}
         countries={countries}
         universities={universities}
+        assignedStaff={assignedStaffOptions}
       />
       <Box sx={{ mt: 2, minWidth: 0, width: '100%', overflow: 'hidden', border: '1px solid #e2e8f0', borderRadius: 2, bgcolor: '#fff', '& .ant-table-wrapper': { maxWidth: '100%' }, '& .ant-table': { fontSize: 13 }, '& .ant-table-thead > tr > th': { background: '#f8fafc', color: '#183b56', fontWeight: 600, borderBottom: '1px solid #e2e8f0', padding: '12px 14px', whiteSpace: 'nowrap' }, '& .ant-table-tbody > tr > td': { padding: '11px 14px', borderBottom: '1px solid #edf1f5' }, '& .ant-table-tbody > tr:hover > td': { background: '#f7faff' }, '& .ant-pagination': { margin: '14px 16px' } }}>
         {loading ? (

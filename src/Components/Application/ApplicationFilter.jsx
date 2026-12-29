@@ -22,7 +22,7 @@ const ApplicationFilter = ({
   onReset,
   countries = [],
   universities = [],
-  conductedBy = []  // Add conductedBy prop with default empty array
+  assignedStaff = []
 }) => {
   const statusOptions = [
     { value: 'applied', label: 'Applied' },
@@ -41,7 +41,7 @@ const ApplicationFilter = ({
     filters.university || 
     filters.status || 
     filters.search ||
-    filters.conductedBy;
+    filters.assignedStaff;
 
   return (
     <Box sx={{ mb: 1, p: { xs: 0.75, sm: 1 }, bgcolor: '#fff', borderRadius: 2, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
@@ -154,17 +154,17 @@ const ApplicationFilter = ({
         
         <Grid item xs={12} sm={6} md={2} sx={{ minWidth: 0 }}>
           <FormControl fullWidth size="small" sx={{ minWidth: 0 }}>
-            <InputLabel>Conducted By</InputLabel>
+            <InputLabel>Assigned Staff</InputLabel>
             <Select
-              value={filters.conductedBy || ''}
-              onChange={(e) => onFilterChange('conductedBy', e.target.value)}
-              label="Conducted By"
+              value={filters.assignedStaff || ''}
+              onChange={(e) => onFilterChange('assignedStaff', e.target.value)}
+              label="Assigned Staff"
               startAdornment={
-                filters.conductedBy && (
+                filters.assignedStaff && (
                   <InputAdornment position="start">
                     <ClearIcon 
                       fontSize="small" 
-                      onClick={() => onFilterChange('conductedBy', '')}
+                      onClick={() => onFilterChange('assignedStaff', '')}
                       sx={{ cursor: 'pointer', '&:hover': { color: 'primary.main' } }}
                     />
                   </InputAdornment>
@@ -174,7 +174,7 @@ const ApplicationFilter = ({
               <MenuItem value="">
                 <em>All</em>
               </MenuItem>
-              {conductedBy.map((person) => (
+              {assignedStaff.map((person) => (
                 <MenuItem key={person.id} value={person.id}>
                   {person.name}
                 </MenuItem>
@@ -241,10 +241,10 @@ const ApplicationFilter = ({
               sx={{ bgcolor: 'success.light', color: 'success.contrastText' }}
             />
           )}
-          {filters.conductedBy && (
+          {filters.assignedStaff && (
             <Chip
-              label={`Conducted By: ${conductedBy.find(p => p.id === filters.conductedBy)?.name || filters.conductedBy}`}
-              onDelete={() => onFilterChange('conductedBy', '')}
+              label={`Assigned Staff: ${assignedStaff.find(p => p.id === filters.assignedStaff)?.name || filters.assignedStaff}`}
+              onDelete={() => onFilterChange('assignedStaff', '')}
               size="small"
               sx={{ bgcolor: 'info.light', color: 'info.contrastText' }}
             />

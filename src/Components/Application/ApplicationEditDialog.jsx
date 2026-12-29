@@ -32,7 +32,6 @@ import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 import LoadingOverlay from "../Common/LoadingOverlay";
 import AlertService from "../Common/AlertService";
 import { deleteAdmissionForm, updateAdmissionForm } from "./AbroadApplicationService";
-import axiosinstance from "../Common/axiosConfig";
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 
@@ -168,40 +167,49 @@ const ApplicationEditDialog = ({ open, onClose, application, onEdit, onDelete })
       ];
       
       Object.keys(formData).forEach(key => {
-        if (fileFields.includes(key) && formData[key] instanceof File) {
-          // Append new file uploads
-          formDataToSend.append(key, formData[key]);
-        } else if (!fileFields.includes(key)) {
-          // Regular fields
+        if (fileFields.includes(key)) {
+          if (formData[key] instanceof File &&
+              initialData[key] !== formData[key]) {
+            formDataToSend.append(key, formData[key]);
+          }
+        } else if (initialData[key] !== formData[key]) {
           regularData[key] = formData[key];
         }
       });
+
+      const hasRegularChanges = Object.keys(regularData).length > 0;
+      const hasFileChanges = Array.from(formDataToSend.entries()).some(
+        ([key]) => key !== 'form'
+      );
+
+      if (!hasRegularChanges && !hasFileChanges) {
+        setIsEditing(false);
+        return;
+      }
       
-      // Append regular data as JSON blob
-      formDataToSend.append('form', new Blob([JSON.stringify(regularData)], { type: 'application/json' }));
-      
-      const queryParams = new URLSearchParams();
-      queryParams.append('role', userRole);
-      queryParams.append('email', userEmail);
-      
-      const response = await axiosinstance.put(
-        `/admissionForms/update/${application.id}?${queryParams.toString()}`,
+      if (hasRegularChanges) {
+        formDataToSend.append(
+          'form',
+          new Blob([JSON.stringify(regularData)], { type: 'application/json' })
+        );
+      }
+
+      const responseData = await updateAdmissionForm(
+        application.id,
         formDataToSend,
-        {
-          headers: {
-            'Content-Type': 'multipart/form-data'
-          }
-        }
+        userRole,
+        userEmail
       );
       
       AlertService.success("Application updated successfully");
       setIsEditing(false);
       
-      // Update with response data
-      if (response.data) {
-        setFormData(response.data);
-        setInitialData(response.data);
-        if (onEdit) onEdit(response.data);
+      if (responseData) {
+        setFormData(responseData);
+        setInitialData(responseData);
+        if (onEdit) onEdit(responseData);
+      } else if (onEdit) {
+        onEdit({ ...formData, ...regularData });
       }
     } catch (error) {
       console.error("Update error:", error);
