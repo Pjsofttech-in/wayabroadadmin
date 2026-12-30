@@ -74,34 +74,47 @@ const EMPTY_COUNTS = Object.fromEntries([["total", null], ...STATUSES.map((item)
 const TEXT_FILTERS = ["jobId", "applicantEmail", "applicantName", "phone"];
 const DEBOUNCE_MS = 400;
 
-// The backend search only understands jobId, status and applicantEmail, so
-// applicant name, phone, country, sector and applied date are matched on the frontend.
+const SERVER_PAGE_SIZE = 100;
 const DEFAULT_PAGE_SIZE = 50;
 const PAGE_SIZE_OPTIONS = ["50", "100", "150", "200"];
+const SORT_PARAMS = { sortBy: "appliedAt", sortDir: "DESC" };
 
 // Newest first; higher id wins when dates match or are missing.
 const byNewest = (a, b) =>
   (Date.parse(b.appliedAt) || 0) - (Date.parse(a.appliedAt) || 0) ||
   Number(b.id) - Number(a.id);
 
+// All filters are matched on the frontend, so results do not depend on
+// which parameters the backend search supports.
+const hasActiveFilters = (f) => Object.values(f).some((value) => String(value).trim() !== "");
 
+// Reads every page of a paginated search.
+async function fetchAllPages(search, params) {
+  const first = getPageData(await search({ ...params, page: 0, size: SERVER_PAGE_SIZE }));
+  const all = [...first.content];
+  // Use the returned length, in case the backend caps the page size.
+  const perPage = first.content.length;
+  const pageCount = perPage ? Math.ceil(first.totalElements / perPage) : 1;
+  if (pageCount > 1) {
+    const rest = await Promise.all(
+      Array.from({ length: pageCount - 1 }, (_, index) =>
+        search({ ...params, page: index + 1, size: SERVER_PAGE_SIZE })
+      )
+    );
+    rest.forEach((response) => all.push(...getPageData(response).content));
+  }
+  return all;
+}
 
-const usesClientFilters = (f) =>
-  Boolean(
-    f.applicantEmail.trim() ||
-      f.applicantName.trim() ||
-      digitsOnly(f.phone) ||
-      f.appliedFrom ||
-      f.appliedTo ||
-      f.country ||
-      f.sector
-  );
+const matchesFilters = (item, f, jobMeta) => {
+  const jobId = f.jobId.trim();
+  if (jobId && String(item?.jobId ?? item?.job?.id ?? "") !== jobId) return false;
 
-const matchesClientFilters = (item, f, jobMeta) => {
+  if (f.status && normalize(item?.status || "PENDING") !== normalize(f.status)) return false;
+
   const name = normalize(f.applicantName);
   if (name && !normalize(item?.applicantName).includes(name)) return false;
 
-  // The backend matches applicantEmail exactly; the filter has always been "contains".
   const emailText = normalize(f.applicantEmail);
   if (emailText && !normalize(item?.email).includes(emailText)) return false;
 
@@ -242,6 +255,7 @@ export default function JobApplications() {
   const countsRequestRef = useRef(0);
   const detailRequestRef = useRef(0);
   const jobMetaRef = useRef({}); // latest jobMeta for use inside loadApplications
+  const jobMetaPromiseRef = useRef(null); // lets country/sector filtering wait for jobMeta
 
   // AUTO-FILTER refs
   const pageSizeRef = useRef(DEFAULT_PAGE_SIZE);
@@ -255,16 +269,7 @@ export default function JobApplications() {
     setLoading(true);
     setError("");
     try {
-      // The backend search supports jobId, status and applicantEmail filters.
-      // sortBy/sortDir follow the same convention as the jobs search endpoint.
-      const serverParams = {
-        jobId: nextFilters.jobId,
-        status: nextFilters.status,
-        sortBy: "appliedAt",
-        sortDir: "DESC",
-      };
-
-      if (usesClientFilters(nextFilters)) {
+      if (hasActiveFilters(nextFilters)) {
         if (nextFilters.appliedFrom && nextFilters.appliedTo && nextFilters.appliedFrom > nextFilters.appliedTo) {
           setRows([]);
           setTotal(0);
@@ -272,25 +277,17 @@ export default function JobApplications() {
           return;
         }
 
-        // Fetch every server-filtered page, then apply the extra filters here.
+        // Fetch every inquiry, then filter here.
         // Paging through the result reuses the list instead of fetching again.
         const key = JSON.stringify(nextFilters);
         let matches = reuse && clientCacheRef.current?.key === key ? clientCacheRef.current.rows : null;
         if (!matches) {
-          const first = getPageData(await searchJobApplications({ ...serverParams, page: 0, size: SERVER_PAGE_SIZE }));
-          const combined = [...first.content];
-          const pageCount = Math.ceil(first.totalElements / SERVER_PAGE_SIZE);
-          if (pageCount > 1) {
-            const rest = await Promise.all(
-              Array.from({ length: pageCount - 1 }, (_, index) =>
-                searchJobApplications({ ...serverParams, page: index + 1, size: SERVER_PAGE_SIZE })
-              )
-            );
-            rest.forEach((response) => combined.push(...getPageData(response).content));
-          }
-          matches = combined
-  .filter((item) => matchesClientFilters(item, nextFilters, jobMetaRef.current))
-  .sort(byNewest);
+          if (nextFilters.country || nextFilters.sector) await jobMetaPromiseRef.current;
+          const all = await fetchAllPages(searchJobApplications, SORT_PARAMS);
+          matches = all
+            .filter((item) => matchesFilters(item, nextFilters, jobMetaRef.current))
+            .sort(byNewest);
+          if (requestId !== requestIdRef.current) return;
           clientCacheRef.current = { key, rows: matches };
         }
         if (requestId !== requestIdRef.current) return;
@@ -302,7 +299,7 @@ export default function JobApplications() {
       }
 
       clientCacheRef.current = null;
-      const response = await searchJobApplications({ ...serverParams, page: nextPage, size: nextSize });
+      const response = await searchJobApplications({ ...SORT_PARAMS, page: nextPage, size: nextSize });
       if (requestId !== requestIdRef.current) return;
       const result = getPageData(response);
       setRows(result.content);
@@ -345,16 +342,10 @@ export default function JobApplications() {
     });
   }, []);
 
-  // Load jobs once to know each job's country and sector.
+  // Load all jobs once to know each job's country and sector.
   const loadJobMeta = useCallback(async () => {
     try {
-      const response = await searchJobs({
-        page: 0,
-        size: 100,
-        sortBy: "jobTitle",
-        sortDir: "ASC",
-      });
-      const list = getPageData(response).content;
+      const list = await fetchAllPages(searchJobs, { sortBy: "jobTitle", sortDir: "ASC" });
       const next = {};
       list.forEach((job) => {
         const id = job?.id ?? job?.jobId;
@@ -372,7 +363,7 @@ export default function JobApplications() {
   // Counts and job metadata load once on mount.
   useEffect(() => {
     loadCounts();
-    loadJobMeta();
+    jobMetaPromiseRef.current = loadJobMeta();
   }, [loadCounts, loadJobMeta]);
 
   // AUTO-FILTER: applies filters whenever they change (and performs the initial load).
@@ -418,9 +409,12 @@ export default function JobApplications() {
       if (country) countries.add(country);
       if (sector) sectors.add(sector);
     });
+    // Keep the selected value listed even when it matches no rows.
+    if (filters.country) countries.add(filters.country);
+    if (filters.sector) sectors.add(filters.sector);
     const sort = (set) => [...set].sort((a, b) => a.localeCompare(b));
     return { countryOptions: sort(countries), sectorOptions: sort(sectors) };
-  }, [jobMeta, rows]);
+  }, [jobMeta, rows, filters.country, filters.sector]);
 
   const updateFilter = (name, value) => {
     setFilters((previous) => ({ ...previous, [name]: value }));
@@ -434,9 +428,7 @@ export default function JobApplications() {
     updateFilter("status", nextStatus);
   };
 
-  const hasFilters = Boolean(
-    filters.jobId || filters.status || filters.applicantEmail.trim() || usesClientFilters(filters)
-  );
+  const hasFilters = hasActiveFilters(filters);
 
   /* ------------------------------ row popup ------------------------------ */
 

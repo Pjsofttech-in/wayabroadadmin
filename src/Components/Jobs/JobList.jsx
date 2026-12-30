@@ -15,15 +15,15 @@ import { deleteJob, getJobSettings, searchJobs, updateJobStatus } from "./JobSer
 import JobDetailDialog from "./JobDetailDialog";
 
 // Country selection is kept as an ID/name pair. The search response is
-// client-filtered by each job's countryId because the endpoint does not
-// reliably constrain results by the supplied countryId.
+// client-filtered because the endpoint does not reliably constrain results
+// by the supplied countryId.
 const EMPTY_FILTERS = {
   keyword: "",
   educationId: "",
   sectorId: "",
   jobRoleId: "",
-  countryId: "",     
-  countryName: "",     
+  countryId: "",
+  countryName: "",
   jobTypeId: "",
   workTypeId: "",
   collarTypeId: "",
@@ -35,6 +35,9 @@ const EMPTY_FILTERS = {
 };
 
 const SETTING_TYPES = ["education", "sector", "role", "country", "jobType", "workType", "collarType"];
+
+const DEFAULT_PAGE_SIZE = 50;
+const PAGE_SIZE_OPTIONS = ["50", "100", "150", "200"];
 
 function unwrapPayload(response) {
   return response?.data ?? response;
@@ -75,13 +78,27 @@ function normalizePage(response) {
 
 function parseExperienceRange(value) {
   if (value === null || value === undefined) return null;
-  const normalized = String(value).trim().replace(/[–—]/g, "-");
+  const normalized = String(value).trim().toLowerCase().replace(/[–—]/g, "-");
   const matches = normalized.match(/\d+(?:\.\d+)?/g);
-  if (!matches || matches.length === 0) return null;
-  const minimum = Number(matches[0]);
-  const maximum = matches.length > 1 ? Number(matches[1]) : minimum;
-  if (!Number.isFinite(minimum) || !Number.isFinite(maximum) || maximum < minimum) return null;
+  if (!matches) {
+    return normalized.includes("fresher") ? { minimum: 0, maximum: 0 } : null;
+  }
+  const unit = normalized.includes("month") && !/year|yr/.test(normalized) ? 12 : 1;
+  const minimum = Number(matches[0]) / unit;
+  let maximum = matches.length > 1 ? Number(matches[1]) / unit : minimum;
+  if (normalized.includes("+")) maximum = Infinity;
+  if (maximum < minimum) return null;
   return { minimum, maximum };
+}
+
+const normalizeText = (value) => String(value || "").trim().toLocaleLowerCase();
+
+// Match by country name; use the ID only when a name is missing.
+function matchesCountry(job, countryId, countryName) {
+  const jobName = normalizeText(job?.countryName);
+  const selectedName = normalizeText(countryName);
+  if (jobName && selectedName) return jobName === selectedName;
+  return String(job?.countryId ?? "") === String(countryId);
 }
 
 function getOptionName(item) {
@@ -215,7 +232,10 @@ export default function JobList() {
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  // Read by the filter effect so a page-size change does not re-run it.
+  const pageSizeRef = useRef(DEFAULT_PAGE_SIZE);
+  pageSizeRef.current = pageSize;
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const requestIdRef = useRef(0);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -306,8 +326,9 @@ export default function JobList() {
         minSalary:   nextFilters.minSalary   ? Number(nextFilters.minSalary)   : undefined,
         maxSalary:   nextFilters.maxSalary   ? Number(nextFilters.maxSalary)   : undefined,
         active:      nextFilters.active !== "" ? nextFilters.active : undefined,
+        // Newest first (assumes IDs increase with creation).
         sortBy: "id",
-        sortDir: "ASC",
+        sortDir: "DESC",
       };
 
       let resultRows = [];
@@ -340,19 +361,9 @@ export default function JobList() {
         }
 
         if (hasCountryFilter) {
-          const selectedCountryId = String(nextFilters.countryId);
-          const selectedCountryName = String(nextFilters.countryName || "").trim().toLocaleLowerCase();
-
-          resultRows = resultRows.filter((job) => {
-            // Job.countryId is authoritative when present. Use the country
-            // name only for legacy records that do not contain a country ID.
-            if (job?.countryId !== null && job?.countryId !== undefined && job?.countryId !== "") {
-              return String(job.countryId) === selectedCountryId;
-            }
-
-            return selectedCountryName !== "" &&
-              String(job?.countryName || "").trim().toLocaleLowerCase() === selectedCountryName;
-          });
+          resultRows = resultRows.filter((job) =>
+            matchesCountry(job, nextFilters.countryId, nextFilters.countryName)
+          );
         }
 
         if (hasExperienceFilter) {
@@ -467,9 +478,9 @@ export default function JobList() {
       return undefined;
     }
 
-    const timer = setTimeout(() => { loadJobs(0, pageSize, filters); }, 300);
+    const timer = setTimeout(() => { loadJobs(0, pageSizeRef.current, filters); }, 300);
     return () => clearTimeout(timer);
-  }, [filters, refreshKey, loadJobs, pageSize]);
+  }, [filters, refreshKey, loadJobs]);
 
   const changeFilter = (name, value) => {
     setFilters((previous) => {
@@ -708,8 +719,7 @@ export default function JobList() {
     </TextField>
   );
 
-  // Country dropdown stores the setting ID; its name is retained for legacy
-  // job records that do not include countryId.
+  // Country dropdown stores the setting ID; its name is used for matching.
   const countryFilter = (
     <TextField
       select
@@ -921,7 +931,7 @@ export default function JobList() {
             size: "small",
             showLessItems: true,
             showSizeChanger: true,
-            pageSizeOptions: ["10", "20", "50", "100"],
+            pageSizeOptions: PAGE_SIZE_OPTIONS,
             showTotal: (count, range) => `${range[0]}-${range[1]} of ${count}`,
             onChange: (current, size) => loadJobs(current - 1, size, filters),
           }}
