@@ -22,6 +22,8 @@ import { getJobApplicationById, searchJobApplications, searchJobs } from "./JobS
 import {
   Field,
   OverviewCard,
+} from "./JobApplications";
+import {
   digitsOnly,
   formatDate,
   formatDateTime,
@@ -36,7 +38,7 @@ import {
   getTotal,
   normalize,
   show,
-} from "./JobApplications";
+} from "./jobApplicationUtils";
 
 /*
  * Job Applications = candidates whose Job Inquiry status is SELECTED.

@@ -130,6 +130,11 @@ const ScholarshipForm = () => {
   const handleLogoChange = (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      AlertService.error("Upload an image file for the logo.");
+      e.target.value = "";
+      return;
+    }
 
     const reader = new FileReader();
     reader.onloadend = () => {
@@ -142,6 +147,11 @@ const ScholarshipForm = () => {
   const handlePdfChange = (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    if (file.type !== "application/pdf") {
+      AlertService.error("Upload a PDF file.");
+      e.target.value = "";
+      return;
+    }
 
     const reader = new FileReader();
     reader.onloadend = () => {
@@ -152,6 +162,11 @@ const ScholarshipForm = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    if (faqs.some((faq) => !faq.question.trim() || !faq.answer.trim())) {
+      AlertService.error("Enter a question and answer for every FAQ.");
+      return;
+    }
 
     try {
       const amountValue = Number(formData.amount);
@@ -162,15 +177,27 @@ const ScholarshipForm = () => {
       setIsSubmitting(true);
 
       const payload = {
-        ...formData,
-        category: formData.scholarshipcategory,
+        sname: formData.sname,
+        qualification: formData.qualification,
+        link: formData.link,
+        branchCode: sessionStorage.getItem("branchCode") || formData.branchCode,
         scholarshipcategory: formData.scholarshipcategory,
-        amount: formData.amount ? Number(formData.amount) : 0,
+        scholarshipFor: formData.scholarshipFor,
+        scholarshipType: formData.scholarshipType,
+        studyLocation: formData.studyLocation,
+        testDate: formData.testDate || null,
+        deadline: formData.deadline || null,
+        applyMonth: formData.applyMonth,
+        testResult: formData.testResult,
+        eligibility: formData.eligibility,
+        specialRequirement: formData.specialRequirement,
+        benefits: formData.benefits,
+        description: formData.description,
+        examDetails: formData.examDetails,
+        amount: String(formData.amount),
         logo: logo || "",
         pdf: pdf || "",
         faq: JSON.stringify(faqs),
-        deadline: formData.deadline ? formData.deadline : null,
-        branchCode: sessionStorage.getItem("branchCode") || formData.branchCode,
       };
 
       console.log("Sending Payload:", payload);

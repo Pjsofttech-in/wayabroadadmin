@@ -1,8 +1,7 @@
 import axiosInstance from "../../Common/axiosConfig";
 
-export const getAllCountries = async ({ search = "", email, role, branchCode, continentId }) => {
+export const getAllCountries = async ({ email, role, branchCode, continentId }) => {
   const params = { role, email, branchCode };
-  if (search) params.search = search;
   if (continentId) params.continentId = continentId;
   const res = await axiosInstance.get("/getAllCountries", { params });
   return res.data;

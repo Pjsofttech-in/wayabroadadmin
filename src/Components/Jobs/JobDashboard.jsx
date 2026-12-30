@@ -54,7 +54,12 @@ import {
   WorkOutlineRounded,
 } from "@mui/icons-material";
 import { ResponsivePie } from "@nivo/pie";
-import { getJobApplications, searchJobApplications, searchJobs } from "./JobService";
+import {
+  getJobApplications,
+  getJobApplicationStatusCounts,
+  searchJobApplications,
+  searchJobs,
+} from "./JobService";
 
 const JOBS_BASE = "/wayabroadadmin/admin/jobs";
 const FULL_PAGE_SIZE = 100;
@@ -677,8 +682,12 @@ export default function JobDashboard() {
   const [customTo, setCustomTo] = useState("");
   const [dimKey, setDimKey] = useState("sector");
   const loadIdRef = useRef(0);
+  const refreshInProgressRef = useRef(false);
 
   const loadDashboard = useCallback(async (silent = false) => {
+    if (refreshInProgressRef.current) return;
+    refreshInProgressRef.current = true;
+
     const loadId = ++loadIdRef.current;
     const isCurrent = () => loadId === loadIdRef.current;
     setRefreshing(true);
@@ -695,9 +704,7 @@ export default function JobDashboard() {
       // The backend's admin page endpoint counts every application record,
       // including records marked inactive.
       getJobApplications({ page: 0, size: 1 }),
-      ...APPLICATION_STATUSES.map(({ value }) =>
-        searchJobApplications({ status: value, page: 0, size: 1 })
-      ),
+      getJobApplicationStatusCounts(),
     ];
 
     const applyCounts = (results) => {
@@ -729,23 +736,26 @@ export default function JobDashboard() {
         nextErrors.push(`Applications (total): ${getErrorText(applicationTotalResult.reason)}`);
       }
 
+      const statusCountResult = results[4];
       const nextStatusCounts = {};
-      let allStatusRequestsSucceeded = true;
-      APPLICATION_STATUSES.forEach(({ value, label }, index) => {
-        const result = results[index + 4];
-        if (result.status === "fulfilled") {
-          const count = getPageTotal(result.value);
-          nextStatusCounts[value] = count;
-          if (count === null) {
+      let allStatusRequestsSucceeded = statusCountResult.status === "fulfilled";
+      if (statusCountResult.status === "fulfilled") {
+        APPLICATION_STATUSES.forEach(({ value, label }) => {
+          const rawCount = statusCountResult.value?.[value];
+          const count = rawCount == null ? null : Number(rawCount);
+          nextStatusCounts[value] =
+            Number.isFinite(count) && count >= 0 ? count : null;
+          if (nextStatusCounts[value] === null) {
             allStatusRequestsSucceeded = false;
-            nextErrors.push(`Applications (${label}): totalElements was missing from the API response.`);
+            nextErrors.push(`Applications (${label}): status count was missing from the API response.`);
           }
-        } else {
-          allStatusRequestsSucceeded = false;
+        });
+      } else {
+        APPLICATION_STATUSES.forEach(({ value }) => {
           nextStatusCounts[value] = null;
-          nextErrors.push(`Applications (${label}): ${getErrorText(result.reason)}`);
-        }
-      });
+        });
+        nextErrors.push(`Applications (status counts): ${getErrorText(statusCountResult.reason)}`);
+      }
 
       setApplicationStatusCounts(nextStatusCounts);
       setStatusCountsComplete(allStatusRequestsSucceeded);
@@ -766,19 +776,21 @@ export default function JobDashboard() {
 
     // Cards render as soon as the count requests finish; list-based widgets follow
     // when the full job and application lists arrive.
-    await Promise.all([
-      Promise.allSettled(countRequests).then(applyCounts),
-      Promise.allSettled([
-        fetchAllPages((page) =>
-          searchJobs({ page, size: FULL_PAGE_SIZE, sortBy: "id", sortDir: "DESC" })
-        ),
-        fetchAllPages((page) => searchJobApplications({ page, size: FULL_PAGE_SIZE })),
-      ]).then(applyFull),
-    ]);
+    try {
+      await Promise.all([
+        Promise.allSettled(countRequests).then(applyCounts),
+        Promise.allSettled([
+          fetchAllPages((page) =>
+            searchJobs({ page, size: FULL_PAGE_SIZE, sortBy: "id", sortDir: "DESC" })
+          ),
+          fetchAllPages((page) => searchJobApplications({ page, size: FULL_PAGE_SIZE })),
+        ]).then(applyFull),
+      ]);
 
-    if (isCurrent()) {
-      setLastUpdated(new Date());
-      setRefreshing(false);
+      if (isCurrent()) setLastUpdated(new Date());
+    } finally {
+      refreshInProgressRef.current = false;
+      if (isCurrent()) setRefreshing(false);
     }
   }, []);
 
@@ -1478,7 +1490,7 @@ export default function JobDashboard() {
       <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 2 }}>
         {activeApplications !== null
           ? `Active application status totals: ${activeApplications.toLocaleString("en-IN")}. The Total Applications card includes inactive/deactivated records as returned by the backend admin endpoint.`
-          : "Application status counts are based on the backend search endpoint, which returns active applications only."}
+          : "Application status counts are based on the backend status-count endpoint, which returns active applications only."}
       </Typography>
     </Container>
   );

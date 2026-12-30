@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Table } from 'antd';
-import { Box, Typography } from '@mui/material';
+import { Box, Button, Typography } from '@mui/material';
 import {
   getRegistrations,
   deleteRegistration,
@@ -15,6 +15,7 @@ import '../Common/Design.css';
 
 const RegisterList = () => {
   const [data, setData] = useState([]);
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [streams, setStreams] = useState([]);
   const [filters, setFilters] = useState({
@@ -35,20 +36,36 @@ const RegisterList = () => {
 
   const fetchData = async (params = {}) => {
     setLoading(true);
+    setError('');
 
     try {
       const response = await getRegistrations();
       const registrations = Array.isArray(response) ? response : [];
 
-      setData(registrations);
+      const cleanedFilters = params.filters || filters;
+      const filtered = registrations.filter((registration) => {
+        const matchesText = (value, filter) =>
+          !filter || String(value || '').toLowerCase().includes(filter.toLowerCase());
+        return (
+          matchesText(registration.name, cleanedFilters.name) &&
+          matchesText(registration.email, cleanedFilters.email) &&
+          matchesText(registration.stream, cleanedFilters.stream) &&
+          matchesText(registration.courseName, cleanedFilters.course) &&
+          matchesText(registration.location, cleanedFilters.location)
+        );
+      });
+
+      setData(filtered);
 
       setPagination((previous) => ({
         ...previous,
         ...(params.pagination || {}),
-        total: registrations.length,
+        total: filtered.length,
       }));
     } catch (error) {
       console.error('Error fetching registrations:', error);
+      setData([]);
+      setError(error?.response?.data?.message || error.message || 'Failed to fetch registrations');
     } finally {
       setLoading(false);
     }
@@ -116,7 +133,7 @@ const RegisterList = () => {
 
     fetchData({
       pagination: { ...pagination, current: 1 },
-      ...cleanedFilters,
+      filters: cleanedFilters,
     });
   };
 
@@ -207,6 +224,27 @@ const RegisterList = () => {
       }}
     >
       <LoadingOverlay loading={loading} />
+
+      {error && (
+        <Box
+          sx={{
+            mb: 1.5,
+            p: 1.5,
+            border: '1px solid #fecaca',
+            borderRadius: 1,
+            bgcolor: '#fff7f7',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 2,
+          }}
+        >
+          <Typography sx={{ color: '#b91c1c', fontSize: 13 }}>{error}</Typography>
+          <Button size="small" variant="outlined" color="error" onClick={() => fetchData({ pagination, filters })}>
+            Retry
+          </Button>
+        </Box>
+      )}
 
       <RegistrationFilters
         onFilter={handleFilter}

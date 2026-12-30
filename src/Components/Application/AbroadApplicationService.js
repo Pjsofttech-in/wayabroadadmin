@@ -3,23 +3,30 @@ import axiosinstance from "../Common/axiosConfig";
 
 // Create Admission Form with file uploads
 export async function createAdmissionForm(formData) {
-  try {
-    console.log("Sending form data to server...");
-    const response = await axiosinstance.post(`/admissionForms/create`, formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data'
-      }
-    });
-    console.log("Server response:", response.data);
-    return response.data;
-  } catch (error) {
-    throw error;
-  }
+  const response = await axiosinstance.post(`/admissionForms/create`, formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data'
+    }
+  });
+  return response.data;
 }
 
 // Update Admission Form
 export async function updateAdmissionForm(id, formData, role, email) {
   try {
+    if (formData instanceof FormData) {
+      const response = await axiosinstance.put(
+        `/admissionForms/update/${id}?role=${encodeURIComponent(role)}&email=${encodeURIComponent(email || '')}`,
+        formData,
+        {
+          headers: {
+            'Content-Type': 'multipart/form-data'
+          }
+        }
+      );
+      return response.data;
+    }
+
     // Create a new FormData object
     const formDataToSend = new FormData();
     
@@ -98,6 +105,18 @@ export async function getAdmissionFormsByBranch(branchCode) {
     return response.data;
   } catch (error) {
     console.error(`Error fetching admission forms for branch ${branchCode}:`, error);
+    throw error;
+  }
+}
+
+export async function getAdmissionFormsForStaff(email) {
+  try {
+    const response = await axiosinstance.get(
+      `/admissionForms/getAllForStaff/${encodeURIComponent(email)}`
+    );
+    return response.data;
+  } catch (error) {
+    console.error(`Error fetching admission forms for staff ${email}:`, error);
     throw error;
   }
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Box, Button, Dialog, DialogTitle, DialogContent, DialogActions, TextField, Stack, IconButton, Typography, CircularProgress, MenuItem, Grid, FormControlLabel, Checkbox, InputAdornment } from "@mui/material";
 import { Table, Input, Popconfirm, message } from "antd";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -65,7 +65,7 @@ const normalizeDuration = (value) => {
   return `${num} ${num === 1 ? "Year" : "Years"}`;
 };
 
-export default function Course({ collegeId, branchCode, role, email, onBack }) {
+export default function Course({ collegeId, role, email, onBack }) {
 
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -76,13 +76,12 @@ export default function Course({ collegeId, branchCode, role, email, onBack }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [tableLoading, setTableLoading] = useState(false);
-  const [imagePreview, setImagePreview] = useState(null);
   const [apiLoading, setApiLoading] = useState(false);
   const [streams, setStreams] = useState([]);
   const [availableCourses, setAvailableCourses] = useState([]);
 
   // Fetch courses directly for the selected College.
-  const fetchCourses = async () => {
+  const fetchCourses = useCallback(async () => {
     if (!collegeId) {
       message.error('Please select a college');
       return;
@@ -105,15 +104,9 @@ export default function Course({ collegeId, branchCode, role, email, onBack }) {
       setTableLoading(false);
       setApiLoading(false);
     }
-  };
+  }, [collegeId, email, role]);
 
-  useEffect(() => {
-    fetchCourses();
-    fetchStreams();
-    fetchAvailableCourses();
-  }, [collegeId]);
-
-  const fetchStreams = async () => {
+  const fetchStreams = useCallback(async () => {
     try {
       const data = await getAllStreams();
       setStreams(Array.isArray(data) ? data : []);
@@ -121,9 +114,9 @@ export default function Course({ collegeId, branchCode, role, email, onBack }) {
       console.error('Error fetching streams:', error);
       message.error('Failed to load streams');
     }
-  };
+  }, []);
 
-  const fetchAvailableCourses = async () => {
+  const fetchAvailableCourses = useCallback(async () => {
     try {
       const data = await getAllCoursesName();
       setAvailableCourses(Array.isArray(data) ? data : []);
@@ -131,7 +124,13 @@ export default function Course({ collegeId, branchCode, role, email, onBack }) {
       console.error('Error fetching available courses:', error);
       message.error('Failed to load available courses');
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    fetchCourses();
+    fetchStreams();
+    fetchAvailableCourses();
+  }, [fetchCourses, fetchStreams, fetchAvailableCourses]);
 
   const handleOpenDialog = (record = null) => {
     if (record) {
@@ -165,11 +164,9 @@ export default function Course({ collegeId, branchCode, role, email, onBack }) {
         instituteRank: record.instituteRank || "",
         universityRank: record.universityRank || ""
       });
-      if (record.image) setImagePreview(record.image);
     } else {
       setEditing(null);
       setCourseData({ ...initialCourse });
-      setImagePreview(null);
     }
     setDialogOpen(true);
   };
@@ -177,7 +174,6 @@ export default function Course({ collegeId, branchCode, role, email, onBack }) {
   const handleCloseDialog = () => {
     setDialogOpen(false);
     setCourseData(initialCourse);
-    setImagePreview(null);
     setEditing(null);
   };
 
@@ -185,7 +181,6 @@ export default function Course({ collegeId, branchCode, role, email, onBack }) {
     const file = e.target.files?.[0];
     if (file) {
       setCourseData((prev) => ({ ...prev, image: file }));
-      setImagePreview(URL.createObjectURL(file));
     }
   };
 
@@ -202,6 +197,11 @@ export default function Course({ collegeId, branchCode, role, email, onBack }) {
   };
 
   const handleSave = async () => {
+    if (!courseData.courseName?.trim()) {
+      message.error("Please select a course name");
+      return;
+    }
+
     setLoading(true);
     setApiLoading(true);
 
@@ -277,11 +277,12 @@ export default function Course({ collegeId, branchCode, role, email, onBack }) {
     try {
       await deleteCourse(id, role, email);
       message.success("Course deleted");
-      fetchCourses();
+      await fetchCourses();
     } catch {
       message.error("Delete failed");
     } finally {
       setLoading(false);
+      setApiLoading(false);
     }
   };
 

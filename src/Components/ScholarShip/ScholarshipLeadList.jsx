@@ -35,6 +35,7 @@ const ScholarshipLeadList = () => {
   const [leadList, setLeadList] = useState([]);
   const [filteredLeads, setFilteredLeads] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
 
   // Dropdowns
@@ -116,12 +117,14 @@ const ScholarshipLeadList = () => {
   // ================= FETCH LEADS =================
   const fetchLeadList = async () => {
     setLoading(true);
+    setError("");
     try {
       const data = await getAllScholarshipLeads();
       setLeadList(data || []);
       setFilteredLeads(data || []);
     } catch (error) {
       console.error(error);
+      setError("Failed to fetch Scholarship Leads.");
       AlertService.error("Failed to fetch Scholarship Leads!");
     } finally {
       setLoading(false);
@@ -153,6 +156,7 @@ const ScholarshipLeadList = () => {
         (lead) =>
           lead.name?.toLowerCase().includes(term) ||
           lead.email?.toLowerCase().includes(term) ||
+          lead.phoneno?.toLowerCase().includes(term) ||
           lead.location?.toLowerCase().includes(term)
       );
     }
@@ -160,7 +164,7 @@ const ScholarshipLeadList = () => {
     if (filterScholarship) {
       temp = temp.filter(
         (lead) =>
-          lead.scholarship?.toLowerCase() === filterScholarship.toLowerCase()
+          (lead.scholarship || lead.scholarshipFor)?.toLowerCase() === filterScholarship.toLowerCase()
       );
     }
 
@@ -224,7 +228,13 @@ const ScholarshipLeadList = () => {
 
     setLoading(true);
     try {
-      await updateScholarshipLead(selectedLead.id, selectedLead);
+      await updateScholarshipLead(selectedLead.id, {
+        name: selectedLead.name || "",
+        phoneno: selectedLead.phoneno || "",
+        email: selectedLead.email || "",
+        scholarship: selectedLead.scholarship || selectedLead.scholarshipFor || "",
+        location: selectedLead.location || "",
+      });
 
       const updatedList = leadList.map((lead) =>
         lead.id === selectedLead.id ? { ...lead, ...selectedLead } : lead
@@ -271,6 +281,12 @@ const ScholarshipLeadList = () => {
   return (
     <div style={{ position: "relative" }}>
       <LoadingOverlay loading={loading} />
+      {error && (
+        <Box sx={{ mb: 2, p: 1.5, border: "1px solid #fecaca", borderRadius: 1, bgcolor: "#fff7f7", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <Typography sx={{ color: "#b91c1c", fontSize: 13 }}>{error}</Typography>
+          <Button size="small" variant="outlined" color="error" onClick={fetchLeadList}>Retry</Button>
+        </Box>
+      )}
 
       <Paper sx={{ p: 4, borderRadius: "12px" }}>
         {/* Filters */}
@@ -558,8 +574,8 @@ const ScholarshipLeadList = () => {
 
               <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 2 }}>
                 <Button onClick={closeModal}>Cancel</Button>
-                <Button variant="contained" onClick={handleUpdateLead}>
-                  Update
+                <Button variant="contained" onClick={handleUpdateLead} disabled={loading}>
+                  {loading ? "Updating..." : "Update"}
                 </Button>
               </Box>
             </>

@@ -23,11 +23,9 @@ import '../Common/Design.css';
 
 const RegisterForm = () => {
   const [formData, setFormData] = useState(() => {
-    const savedEmail = sessionStorage.getItem('email') || '';
-
     return {
       name: '',
-      email: savedEmail,
+      email: '',
       mobile: '',
       stream: '',
       course: '',
@@ -79,6 +77,7 @@ const RegisterForm = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
     setIsSubmitting(true);
     setError(null);

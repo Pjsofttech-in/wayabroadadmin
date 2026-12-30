@@ -111,7 +111,6 @@ export default function College({ university, onBack }) {
 
     try {
       const data = await getAllColleges({
-        search: search.trim(),
         email,
         role,
         branchCode,
@@ -151,7 +150,7 @@ export default function College({ university, onBack }) {
     }
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, university?.id, role, email, branchCode]);
+  }, [university?.id, role, email, branchCode]);
 
   // Reset pagination when search or page size changes.
   useEffect(() => {
@@ -519,7 +518,18 @@ export default function College({ university, onBack }) {
     },
   ];
 
-  const totalRecords = colleges.length;
+  const normalizedSearch = search.trim().toLowerCase();
+  const filteredColleges = colleges.filter((college) =>
+    [
+      college.collegeName,
+      college.college,
+      college.name,
+      college.universityName,
+    ].some((value) =>
+      String(value ?? "").toLowerCase().includes(normalizedSearch)
+    )
+  );
+  const totalRecords = filteredColleges.length;
 
   const totalPages = Math.max(
     1,
@@ -749,7 +759,7 @@ export default function College({ university, onBack }) {
       >
         <Table
           columns={columns}
-          dataSource={colleges}
+          dataSource={filteredColleges}
           rowKey="id"
           loading={tableLoading}
           pagination={{

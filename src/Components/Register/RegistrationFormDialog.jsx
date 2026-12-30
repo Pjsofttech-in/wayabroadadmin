@@ -19,7 +19,8 @@ import {
   getAllCourses, 
   createRegistration, 
   updateRegistration,
-  deleteRegistration
+  deleteRegistration,
+  getRegistrationById
 } from './ReistrationServices';
 import AlertService from '../Common/AlertService';
 import LoadingOverlay from '../Common/LoadingOverlay';
@@ -51,18 +52,38 @@ const RegistrationFormDialog = ({
 
   // Initialize form with initialData if in edit mode
   useEffect(() => {
-    if (initialData) {
-      setFormData({
-        name: initialData.name || '',
-        email: initialData.email || '',
-        mobile: initialData.mobileNumber || '',
-        stream: initialData.stream || '',
-        course: initialData.courseName || '',
-        location: initialData.location || '',
-        amount: initialData.amount ? initialData.amount.toString() : ''
-      });
-    }
-  }, [initialData]);
+    if (!open || !initialData?.id) return;
+
+    const loadFullRecord = async () => {
+      try {
+        const response = await getRegistrationById(initialData.id);
+        const fullRecord = response?.data ?? response ?? initialData;
+        setFormData({
+          name: fullRecord.name ?? initialData.name ?? '',
+          email: fullRecord.email ?? initialData.email ?? '',
+          mobile: fullRecord.mobileNumber ?? initialData.mobileNumber ?? '',
+          stream: fullRecord.stream ?? initialData.stream ?? '',
+          course: fullRecord.courseName ?? initialData.courseName ?? '',
+          location: fullRecord.location ?? initialData.location ?? '',
+          amount: fullRecord.amount !== null && fullRecord.amount !== undefined
+            ? String(fullRecord.amount)
+            : (initialData.amount !== null && initialData.amount !== undefined ? String(initialData.amount) : '')
+        });
+      } catch {
+        setFormData({
+          name: initialData.name || '',
+          email: initialData.email || '',
+          mobile: initialData.mobileNumber || '',
+          stream: initialData.stream || '',
+          course: initialData.courseName || '',
+          location: initialData.location || '',
+          amount: initialData.amount != null ? String(initialData.amount) : ''
+        });
+      }
+    };
+
+    loadFullRecord();
+  }, [open, initialData]);
 
   // Fetch streams and courses
   useEffect(() => {
@@ -114,6 +135,12 @@ const RegistrationFormDialog = ({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    const amount = Number(formData.amount);
+    if (!Number.isFinite(amount) || amount < 0) {
+      setError('Amount must be a valid number greater than or equal to zero.');
+      return;
+    }
     setIsSubmitting(true);
     setError(null);
     
@@ -125,7 +152,7 @@ const RegistrationFormDialog = ({
         stream: formData.stream,
         courseName: formData.course,
         location: formData.location,
-        amount: parseFloat(formData.amount) || 0,
+        amount,
       };
       
       if (isEditMode) {

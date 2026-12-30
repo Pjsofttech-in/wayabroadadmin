@@ -9,9 +9,8 @@ const getAuthParams = () => ({
 
 // Create Category
 export const createScholarshipCategory = async (data) => {
-  const { role, email } = getAuthParams();
   return refApi
-    .post("/Categorycreate", data, { params: { role, email } })
+    .post("/Categorycreate", data)
     .then((res) => res.data);
 };
 
@@ -20,31 +19,28 @@ export const getAllScholarshipCategories = async () => {
   const { role, email } = getAuthParams();
   return cachedGet(refKey("/CategorygetAll", role, email), () =>
     axiosInstance
-      .get("/CategorygetAll", { params: { role, email } })
+      .get("/CategorygetAll")
       .then((res) => res.data)
   );
 };
 
 // Get Category By ID
 export const getScholarshipCategoryById = async (id) => {
-  const { role, email } = getAuthParams();
   return axiosInstance
-    .get(`/CategorygetById/${id}`, { params: { role, email } })
+    .get(`/CategorygetById/${id}`)
     .then((res) => res.data);
 };
 
 // Update Category
 export const updateScholarshipCategory = async (id, data) => {
-  const { role, email } = getAuthParams();
   return refApi
-    .put(`/Categoryupdate/${id}`, data, { params: { role, email } })
+    .put(`/Categoryupdate/${id}`, data)
     .then((res) => res.data);
 };
 
 // Delete Category
 export const deleteScholarshipCategory = async (id) => {
-  const { role, email } = getAuthParams();
   return refApi
-    .delete(`/Categorydelete/${id}`, { params: { role, email } })
+    .delete(`/Categorydelete/${id}`)
     .then((res) => res.data);
 };

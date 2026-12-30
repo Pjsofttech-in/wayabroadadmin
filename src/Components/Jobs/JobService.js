@@ -168,6 +168,13 @@ export async function getJobApplications({ page = 0, size = 10 } = {}) {
   return unwrap(response);
 }
 
+export async function getJobApplicationStatusCounts() {
+  const response = await axiosInstance.get("/job-applications/admin/status-count", {
+    params: withAuth(),
+  });
+  return unwrap(response);
+}
+
 // The backend search is POST /job-applications/admin/search:
 //   body   = JobApplicationFilterDTO (JSON)
 //   params = page, size, sort ("property,ASC|DESC"), role, email

@@ -18,7 +18,6 @@ import {
   createScholarshipLead,
   getAllStudyLocations,
   getAllScholarshipFor,
-  getAllScholarshipTypes,
 } from "./ScholarShipServices.js";
 
 const ScholarshipLeadForm = () => {
@@ -28,12 +27,10 @@ const ScholarshipLeadForm = () => {
     email: "",
     location: "",
     scholarshipFor: "",
-    scholarshipType: "",
   });
 
   const [studyLocations, setStudyLocations] = useState([]);
   const [scholarshipForList, setScholarshipForList] = useState([]);
-  const [scholarshipTypes, setScholarshipTypes] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -44,16 +41,14 @@ const ScholarshipLeadForm = () => {
       try {
         setLoading(true);
 
-        const [locationsData, scholarshipForData, scholarshipTypesData] =
+        const [locationsData, scholarshipForData] =
           await Promise.all([
             getAllStudyLocations(),
             getAllScholarshipFor(),
-            getAllScholarshipTypes(),
           ]);
 
         setStudyLocations(locationsData || []);
         setScholarshipForList(scholarshipForData || []);
-        setScholarshipTypes(scholarshipTypesData || []);
       } catch (error) {
         console.error("Dropdown Fetch Error:", error);
         AlertService.error("Failed to load dropdown data!");
@@ -78,26 +73,17 @@ const ScholarshipLeadForm = () => {
   // ================== SUBMIT FORM ==================
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
     try {
       setIsSubmitting(true);
 
-      const role = sessionStorage.getItem("role") || "staff";
-      const email = sessionStorage.getItem("email") || "";
-      const branchCode = sessionStorage.getItem("branchCode") || "";
-
       const payload = {
         name: formData.name,
-        mobileNumber: formData.mobileNumber,
+        phoneno: formData.mobileNumber,
         email: formData.email,
         location: formData.location,
-        scholarshipFor: formData.scholarshipFor,
-        scholarshipType: formData.scholarshipType,
-
-        // extra fields backend may need
-        branchCode: branchCode,
-        role: role,
-        createdByEmail: email,
+        scholarship: formData.scholarshipFor,
       };
 
       await createScholarshipLead(payload);
@@ -110,7 +96,6 @@ const ScholarshipLeadForm = () => {
         email: "",
         location: "",
         scholarshipFor: "",
-        scholarshipType: "",
       });
     } catch (error) {
       console.error("Submit Error:", error);
@@ -185,7 +170,6 @@ const ScholarshipLeadForm = () => {
                 name="location"
                 value={formData.location}
                 onChange={handleChange}
-                required
               >
                 <MenuItem value="" disabled>
                   Select Location
@@ -256,46 +240,6 @@ const ScholarshipLeadForm = () => {
               </TextField>
             </Grid>
 
-            {/* Scholarship Type */}
-            <Grid item xs={12} md={4}>
-              <TextField
-                select
-                fullWidth
-                label="Scholarship Type"
-                name="scholarshipType"
-                value={formData.scholarshipType}
-                onChange={handleChange}
-                required
-              >
-                <MenuItem value="" disabled>
-                  Select Scholarship Type
-                </MenuItem>
-
-                {scholarshipTypes.map((type) => {
-                  const value =
-                    typeof type === "string"
-                      ? type
-                      : type.scholarshipTypeName ||
-                        type.name ||
-                        JSON.stringify(type);
-
-                  const label =
-                    typeof type === "string"
-                      ? type
-                      : type.scholarshipTypeName || type.name || "Unnamed Type";
-
-                  return (
-                    <MenuItem key={type.id || value} value={value}>
-                      {label}
-                    </MenuItem>
-                  );
-                })}
-
-                {scholarshipTypes.length === 0 && (
-                  <MenuItem disabled>No Scholarship Types Available</MenuItem>
-                )}
-              </TextField>
-            </Grid>
           </Grid>
 
           {/* Submit Button */}
