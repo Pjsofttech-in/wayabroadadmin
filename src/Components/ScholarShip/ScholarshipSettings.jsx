@@ -9,10 +9,13 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
+  Alert,
+  CircularProgress,
 } from "@mui/material";
 
 import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
+import EditIcon from "@mui/icons-material/Edit";
 import AlertService from "../Common/AlertService";
 
 import {
@@ -123,6 +126,10 @@ const ScholarshipSettings = () => {
 
   const [openModal, setOpenModal] = useState(false);
   const [name, setName] = useState("");
+  const [editingId, setEditingId] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
   // 🔥 Dynamic functions based on tab
   const getFunctions = () => {
@@ -184,30 +191,48 @@ const ScholarshipSettings = () => {
 
   // ✅ Fetch list
   const fetchData = async () => {
+    setLoading(true);
+    setError("");
     try {
       const res = await current.getAll();
       setData(res || []);
     } catch (error) {
       console.log("Fetch Error:", error);
+      setError("Failed to load settings.");
+    } finally {
+      setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchData();
-  }, [activeTab]);
+  }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ✅ Open modal for Add
   const handleAddClick = () => {
+    setEditingId(null);
     setName("");
+    setOpenModal(true);
+  };
+
+  const handleEditClick = (item) => {
+    setEditingId(item.id);
+    setName(item.name || "");
     setOpenModal(true);
   };
 
   // ✅ Save Add
   const handleModalSave = async () => {
     if (!name.trim()) return alert("Name is required!");
+    if (saving) return;
 
+    setSaving(true);
     try {
-      await current.create({ name });
+      if (editingId) {
+        await current.update(editingId, { name });
+      } else {
+        await current.create({ name });
+      }
 
       setOpenModal(false);
       setName("");
@@ -215,6 +240,8 @@ const ScholarshipSettings = () => {
     } catch (error) {
       console.error("Save Error:", error);
       alert("Failed to save!");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -266,6 +293,14 @@ const ScholarshipSettings = () => {
         <Typography variant="h5" sx={{ fontWeight: 600, mb: 3 }}>
           {current.title}
         </Typography>
+
+        {error && (
+          <Alert severity="error" sx={{ mb: 2 }} action={
+            <Button color="inherit" size="small" onClick={fetchData}>Retry</Button>
+          }>
+            {error}
+          </Alert>
+        )}
 
         {/* SEARCH + TOTAL + ADD BUTTON */}
         <Box
@@ -319,7 +354,13 @@ const ScholarshipSettings = () => {
             </thead>
 
             <tbody>
-              {filteredData.length === 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan="3" style={{ textAlign: "center", padding: 30 }}>
+                    <CircularProgress size={24} />
+                  </td>
+                </tr>
+              ) : filteredData.length === 0 ? (
                 <tr>
                   <td colSpan="3" style={{ textAlign: "center", padding: 30 }}>
                     No data
@@ -334,6 +375,14 @@ const ScholarshipSettings = () => {
                     <td style={tdStyle}>{item.name}</td>
 
                     <td style={tdStyle}>
+                      <Button
+                        variant="outlined"
+                        startIcon={<EditIcon />}
+                        onClick={() => handleEditClick(item)}
+                        sx={{ mr: 1 }}
+                      >
+                        Edit
+                      </Button>
                       <Button
                         variant="outlined"
                         color="error"
@@ -353,7 +402,7 @@ const ScholarshipSettings = () => {
         {/* MODAL */}
         <Dialog open={openModal} onClose={() => setOpenModal(false)} fullWidth>
           <DialogTitle sx={{ fontWeight: 600 }}>
-            {current.modalTitle}
+            {editingId ? `Edit ${current.inputLabel}` : current.modalTitle}
           </DialogTitle>
 
           <DialogContent>
@@ -369,8 +418,8 @@ const ScholarshipSettings = () => {
 
           <DialogActions sx={{ p: 2 }}>
             <Button onClick={() => setOpenModal(false)}>Cancel</Button>
-            <Button variant="contained" onClick={handleModalSave}>
-              Save
+            <Button variant="contained" onClick={handleModalSave} disabled={saving}>
+              {saving ? "Saving..." : "Save"}
             </Button>
           </DialogActions>
         </Dialog>

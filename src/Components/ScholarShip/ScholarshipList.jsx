@@ -141,6 +141,7 @@ const ScholarshipList = () => {
         asText(item.scholarshipcategory ?? item.category).toLowerCase().includes(search)
       );
     }
+    if (filters.studyLocation) temp = temp.filter((item) => item.studyLocation === filters.studyLocation);
     if (filters.scholarshipFor) temp = temp.filter((item) => item.scholarshipFor === filters.scholarshipFor);
     if (filters.scholarshipType) temp = temp.filter((item) => item.scholarshipType === filters.scholarshipType);
     if (filters.category) temp = temp.filter((item) => (item.scholarshipcategory ?? item.category) === filters.category);
@@ -216,26 +217,40 @@ const ScholarshipList = () => {
   };
 
   const handleUpdate = async () => {
+    if (saving) return;
     if (!selectedRecord?.id) {
       AlertService.error("Cannot update scholarship: record ID is missing.");
       return;
     }
     try {
       const values = await form.validateFields();
+      if (faqs.some((faq) => !asText(faq.question).trim() || !asText(faq.answer).trim())) {
+        AlertService.error("Enter a question and answer for every FAQ.");
+        return;
+      }
       setSaving(true);
       const payload = {
-        ...selectedRecord,
-        ...values,
-        category: values.scholarshipcategory,
+        sname: values.sname,
+        qualification: values.qualification || "",
+        link: values.link || "",
+        branchCode: values.branchCode || selectedRecord.branchCode || sessionStorage.getItem("branchCode") || "",
         scholarshipcategory: values.scholarshipcategory,
-        amount: values.amount === "" || values.amount === null ? 0 : Number(values.amount),
+        scholarshipFor: values.scholarshipFor,
+        scholarshipType: values.scholarshipType,
+        studyLocation: values.studyLocation,
         testDate: values.testDate || null,
         deadline: values.deadline ? values.deadline.format("YYYY-MM-DD") : null,
+        applyMonth: values.applyMonth,
+        testResult: values.testResult,
+        amount: values.amount === "" || values.amount === null ? "0" : String(values.amount),
         faq: JSON.stringify(faqs),
-        // Keep saved files when no replacement file is selected.
         logo: logoFile ? await toBase64(logoFile) : (selectedRecord.logo ?? ""),
         pdf: pdfFile ? await toBase64(pdfFile) : (selectedRecord.pdf ?? ""),
-        branchCode: values.branchCode || selectedRecord.branchCode || sessionStorage.getItem("branchCode") || "",
+        eligibility: values.eligibility || "",
+        specialRequirement: values.specialRequirement || "",
+        benefits: values.benefits || "",
+        description: values.description || "",
+        examDetails: values.examDetails || "",
       };
       await updateScholarship(selectedRecord.id, payload);
       const updated = data.map((item) => String(item.id) === String(selectedRecord.id) ? { ...item, ...payload } : item);

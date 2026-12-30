@@ -14,11 +14,13 @@ const getAuthParams = () => ({
 export const getAllScholarships = async () => {
   try {
     const { role, email, branchCode } = getAuthParams();
+    const isBranchScoped = role === "branch" || role === "staff";
+    const listKey = isBranchScoped && branchCode
+      ? `/branch/${branchCode}`
+      : "/getAll";
     // ttl 0: identical requests that are already running are shared, results are never reused.
-    const data = await cachedGet(`list:/getAll|${role}|${email}|${branchCode}`, async () => {
-      const response = await axiosInstance.get("/getAll", {
-        params: { role, email, branchCode },
-      });
+    const data = await cachedGet(`list:${listKey}|${role}|${email}|${branchCode}`, async () => {
+      const response = await axiosInstance.get(listKey);
       return response.data;
     }, 0);
     return Array.isArray(data) ? data : [];
@@ -32,10 +34,7 @@ export const getAllScholarships = async () => {
 // Confirm that /getById/:id matches the endpoint configured by your backend.
 export const getScholarshipById = async (id) => {
   try {
-    const { role, email, branchCode } = getAuthParams();
-    const response = await axiosInstance.get(`/getById/${id}`, {
-      params: { role, email, branchCode },
-    });
+    const response = await axiosInstance.get(`/getById/${id}`);
     return response.data;
   } catch (error) {
     console.error(`Error fetching scholarship ${id}:`, error);
@@ -46,10 +45,7 @@ export const getScholarshipById = async (id) => {
 // Create Scholarship
 export const createScholarship = async (data) => {
   try {
-    const { role, email, branchCode } = getAuthParams();
-    const response = await axiosInstance.post("/create", data, {
-      params: { role, email, branchCode },
-    });
+    const response = await axiosInstance.post("/create", data);
     return response.data;
   } catch (error) {
     console.error("Error creating scholarship:", error);
@@ -60,10 +56,7 @@ export const createScholarship = async (data) => {
 // Update Scholarship
 export const updateScholarship = async (id, data) => {
   try {
-    const { role, email, branchCode } = getAuthParams();
-    const response = await axiosInstance.put(`/update/${id}`, data, {
-      params: { role, email, branchCode },
-    });
+    const response = await axiosInstance.put(`/update/${id}`, data);
     return response.data;
   } catch (error) {
     console.error("Error updating scholarship:", error);
@@ -74,10 +67,7 @@ export const updateScholarship = async (id, data) => {
 // Delete Scholarship
 export const deleteScholarship = async (id) => {
   try {
-    const { role, email, branchCode } = getAuthParams();
-    const response = await axiosInstance.delete(`/delete/${id}`, {
-      params: { role, email, branchCode },
-    });
+    const response = await axiosInstance.delete(`/delete/${id}`);
     return response.data;
   } catch (error) {
     console.error("Error deleting scholarship:", error);
@@ -90,10 +80,7 @@ export const deleteScholarship = async (id) => {
 // Study Locations
 export const getAllStudyLocations = async () => {
   try {
-    const { role, email, branchCode } = getAuthParams();
-    const response = await axiosInstance.get("/getAllStudyLocations", {
-      params: { role, email, branchCode },
-    });
+    const response = await axiosInstance.get("/getAllScholarshipStudyLocation");
     return Array.isArray(response.data) ? response.data : [];
   } catch (error) {
     console.error("Error fetching study locations:", error);
@@ -104,10 +91,7 @@ export const getAllStudyLocations = async () => {
 // Scholarship For
 export const getAllScholarshipFor = async () => {
   try {
-    const { role, email, branchCode } = getAuthParams();
-    const response = await axiosInstance.get("/getAllScholarshipFor", {
-      params: { role, email, branchCode },
-    });
+    const response = await axiosInstance.get("/GetByAllScholarshipFor");
     return Array.isArray(response.data) ? response.data : [];
   } catch (error) {
     console.error("Error fetching scholarship for:", error);
@@ -118,10 +102,7 @@ export const getAllScholarshipFor = async () => {
 // Scholarship Types
 export const getAllScholarshipTypes = async () => {
   try {
-    const { role, email, branchCode } = getAuthParams();
-    const response = await axiosInstance.get("/getAllScholarshipTypes", {
-      params: { role, email, branchCode },
-    });
+    const response = await axiosInstance.get("/getAllScholarshipType");
     return Array.isArray(response.data) ? response.data : [];
   } catch (error) {
     console.error("Error fetching scholarship types:", error);
@@ -132,10 +113,7 @@ export const getAllScholarshipTypes = async () => {
 // Scholarship Categories
 export const getAllScholarshipCategories = async () => {
   try {
-    const { role, email, branchCode } = getAuthParams();
-    const response = await axiosInstance.get("/getAllScholarshipCategories", {
-      params: { role, email, branchCode },
-    });
+    const response = await axiosInstance.get("/CategorygetAll");
     return Array.isArray(response.data) ? response.data : [];
   } catch (error) {
     console.error("Error fetching scholarship categories:", error);
@@ -148,10 +126,7 @@ export const getAllScholarshipCategories = async () => {
 // Create Scholarship Lead
 export const createScholarshipLead = async (data) => {
   try {
-    const { role, email, branchCode } = getAuthParams();
-    const response = await axiosInstance.post("/leads/create", data, {
-      params: { role, email, branchCode },
-    });
+    const response = await axiosInstance.post("/leads/create", data);
     return response.data;
   } catch (error) {
     console.error("Error creating scholarship lead:", error);
@@ -162,10 +137,7 @@ export const createScholarshipLead = async (data) => {
 // Get All Scholarship Leads
 export const getAllScholarshipLeads = async () => {
   try {
-    const { role, email, branchCode } = getAuthParams();
-    const response = await axiosInstance.get("/leads/getAll", {
-      params: { role, email, branchCode },
-    });
+    const response = await axiosInstance.get("/leads/getAll");
     return Array.isArray(response.data) ? response.data : [];
   } catch (error) {
     console.error("Error fetching scholarship leads:", error);
@@ -176,10 +148,7 @@ export const getAllScholarshipLeads = async () => {
 // Update Scholarship Lead
 export const updateScholarshipLead = async (id, data) => {
   try {
-    const { role, email, branchCode } = getAuthParams();
-    const response = await axiosInstance.put(`/leads/update/${id}`, data, {
-      params: { role, email, branchCode },
-    });
+    const response = await axiosInstance.put(`/leads/update/${id}`, data);
     return response.data;
   } catch (error) {
     console.error("Error updating scholarship lead:", error);

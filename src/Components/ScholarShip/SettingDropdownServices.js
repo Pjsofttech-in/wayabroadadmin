@@ -12,7 +12,7 @@ export const getAllStudyLocation = async () => {
   const { role, email } = getAuthParams();
   return cachedGet(refKey("/getAllScholarshipStudyLocation", role, email), () =>
     axiosInstance
-      .get("getAllScholarshipStudyLocation", { params: { role, email } })
+      .get("/getAllScholarshipStudyLocation")
       .then((res) => res.data)
   );
 };
@@ -22,7 +22,7 @@ export const getAllScholarshipFor = async () => {
   const { role, email } = getAuthParams();
   return cachedGet(refKey("/GetByAllScholarshipFor", role, email), () =>
     axiosInstance
-      .get("/GetByAllScholarshipFor", { params: { role, email } })
+      .get("/GetByAllScholarshipFor")
       .then((res) => res.data)
   );
 };
@@ -32,7 +32,7 @@ export const getAllScholarshipTypes = async () => {
   const { role, email } = getAuthParams();
   return cachedGet(refKey("/getAllScholarshipType", role, email), () =>
     axiosInstance
-      .get("/getAllScholarshipType", { params: { role, email } })
+      .get("/getAllScholarshipType")
       .then((res) => res.data)
   );
 };
@@ -42,7 +42,7 @@ export const getAllScholarshipCategories = async () => {
   const { role, email } = getAuthParams();
   return cachedGet(refKey("/CategorygetAll", role, email), () =>
     axiosInstance
-      .get("/CategorygetAll", { params: { role, email } })
+      .get("/CategorygetAll")
       .then((res) => res.data)
   );
 };
