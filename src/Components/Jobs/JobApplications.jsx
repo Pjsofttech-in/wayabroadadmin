@@ -76,7 +76,15 @@ const DEBOUNCE_MS = 400;
 
 // The backend search only understands jobId, status and applicantEmail, so
 // applicant name, phone, country, sector and applied date are matched on the frontend.
-const SERVER_PAGE_SIZE = 100;
+const DEFAULT_PAGE_SIZE = 50;
+const PAGE_SIZE_OPTIONS = ["50", "100", "150", "200"];
+
+// Newest first; higher id wins when dates match or are missing.
+const byNewest = (a, b) =>
+  (Date.parse(b.appliedAt) || 0) - (Date.parse(a.appliedAt) || 0) ||
+  Number(b.id) - Number(a.id);
+
+
 
 const usesClientFilters = (f) =>
   Boolean(
@@ -204,7 +212,7 @@ export default function JobApplications() {
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -236,7 +244,7 @@ export default function JobApplications() {
   const jobMetaRef = useRef({}); // latest jobMeta for use inside loadApplications
 
   // AUTO-FILTER refs
-  const pageSizeRef = useRef(10);
+  const pageSizeRef = useRef(DEFAULT_PAGE_SIZE);
   pageSizeRef.current = pageSize;
   const appliedFiltersRef = useRef(EMPTY_FILTERS); // last filters actually sent to the API
   const prevFiltersRef = useRef(null); // previous filters, to detect which field changed
@@ -252,8 +260,8 @@ export default function JobApplications() {
       const serverParams = {
         jobId: nextFilters.jobId,
         status: nextFilters.status,
-        sortBy: "id",
-        sortDir: "ASC",
+        sortBy: "appliedAt",
+        sortDir: "DESC",
       };
 
       if (usesClientFilters(nextFilters)) {
@@ -281,8 +289,8 @@ export default function JobApplications() {
             rest.forEach((response) => combined.push(...getPageData(response).content));
           }
           matches = combined
-            .filter((item) => matchesClientFilters(item, nextFilters, jobMetaRef.current))
-            .sort((a, b) => Number(a.id) - Number(b.id));
+  .filter((item) => matchesClientFilters(item, nextFilters, jobMetaRef.current))
+  .sort(byNewest);
           clientCacheRef.current = { key, rows: matches };
         }
         if (requestId !== requestIdRef.current) return;
@@ -856,7 +864,7 @@ export default function JobApplications() {
             size: "small",
             showLessItems: true,
             showSizeChanger: true,
-            pageSizeOptions: ["10", "20", "25", "50"],
+            pageSizeOptions: PAGE_SIZE_OPTIONS,
             showTotal: (count, range) => `${range[0]}-${range[1]} of ${count}`,
             onChange: (current, size) => loadApplications(current - 1, size, appliedFiltersRef.current, true),
           }}
