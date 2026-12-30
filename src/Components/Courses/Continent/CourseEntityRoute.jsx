@@ -74,7 +74,11 @@ const entityConfigs = {
     title: "State Management",
     param: "countryId",
     label: "Country",
-    load: ({ role, email }) => getAllCountries({ role, email }),
+    load: ({ role, email }, routeIds) => getAllCountries({
+      role,
+      email,
+      continentId: routeIds.continent,
+    }),
     display: (item) => item.country || item.countryName || item.name || `Country ${item.id}`,
     render: (parent, back) => <State country={parent} onBack={back} />,
   },
@@ -82,7 +86,11 @@ const entityConfigs = {
     title: "City Management",
     param: "stateId",
     label: "State",
-    load: ({ role, email }) => StateService.getAllStates(role, email),
+    load: ({ role, email }, routeIds) => StateService.getAllStates(
+      role,
+      email,
+      routeIds.country || null
+    ),
     display: (item) => item.state || item.name || item.stateName || `State ${item.id}`,
     render: (parent, back) => <City state={parent} onBack={back} />,
   },
@@ -90,7 +98,11 @@ const entityConfigs = {
     title: "University Management",
     param: "cityId",
     label: "City (required by API)",
-    load: ({ role, email, branchCode }) => CityService.getAllCities(role, email),
+    load: ({ role, email }, routeIds) => CityService.getAllCities(
+      role,
+      email,
+      routeIds.state || null
+    ),
     display: (item) => item.city || item.name || item.cityName || `City ${item.id}`,
     render: (parent, back, a) => <University city={parent} role={a.role} email={a.email} branchCode={a.branchCode} onBack={back} />,
   },
@@ -98,7 +110,12 @@ const entityConfigs = {
     title: "College Management",
     param: "universityId",
     label: "University",
-    load: ({ role, email, branchCode }) => getAllUniversity({ role, email, branchCode }),
+    load: ({ role, email, branchCode }, routeIds) => getAllUniversity({
+      role,
+      email,
+      branchCode,
+      cityId: routeIds.city,
+    }),
     display: (item) => item.universityName || item.university || item.name || `University ${item.id}`,
     render: (parent, back) => <College university={parent} onBack={back} />,
   },
@@ -106,14 +123,18 @@ const entityConfigs = {
     title: "Course Management",
     param: "collegeId",
     label: "College",
-    load: ({ role, email, branchCode }) => getAllColleges({ role, email, branchCode }),
+    load: ({ role, email, branchCode }, routeIds) => getAllColleges({
+      role,
+      email,
+      branchCode,
+      universityId: routeIds.university,
+    }),
     display: (item) => item.collegeName || item.college || item.name || `College ${item.id}`,
     render: (parent, back, a) => (
       <Course
         collegeId={parent?.id}
         role={a.role}
         email={a.email}
-        branchCode={a.branchCode}
         onBack={back}
       />
     ),
@@ -173,7 +194,7 @@ export default function CourseEntityRoute({ entity }) {
     let active = true;
     setLoading(true);
     setLoadError("");
-    config.load(credentials)
+    config.load(credentials, routeIds)
       .then((data) => {
         if (active) setOptions(Array.isArray(data) ? data : []);
       })
@@ -182,7 +203,7 @@ export default function CourseEntityRoute({ entity }) {
       })
       .finally(() => active && setLoading(false));
     return () => { active = false; };
-  }, [entity, config, credentials]);
+  }, [entity, config, credentials, routeIds]);
 
 
   const selectedParent = options.find((item) => getId(item) === selectedId) || null;

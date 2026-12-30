@@ -16,7 +16,6 @@ import {
 } from "@mui/material";
 import { Table, Input, Popconfirm, message } from "antd";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-import SearchIcon from "@mui/icons-material/Search";
 import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import {
   getAllCountries,
@@ -61,7 +60,6 @@ export default function Country({ continent, onBack }) {
 
     try {
       const data = await getAllCountries({
-        search,
         email,
         role,
         branchCode,
@@ -87,9 +85,8 @@ export default function Country({ continent, onBack }) {
 
   useEffect(() => {
     fetchCountries();
-    // Search is handled by the existing API.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, continent?.id]);
+  }, [continent?.id]);
 
   const handleSearchChange = (value) => {
     setSearch(value);
@@ -138,6 +135,11 @@ export default function Country({ continent, onBack }) {
   const handleSave = async () => {
     if (!countryData.country.trim()) {
       message.warning("Please enter a country name");
+      return;
+    }
+
+    if (!editing && !countryData.photo) {
+      message.warning("Please upload a country image");
       return;
     }
 
@@ -203,7 +205,13 @@ export default function Country({ continent, onBack }) {
     setCurrentPage(1);
   };
 
-  const totalRecords = countries.length;
+  const normalizedSearch = search.trim().toLowerCase();
+  const filteredCountries = countries.filter((country) =>
+    [country.country, country.name].some((value) =>
+      String(value ?? "").toLowerCase().includes(normalizedSearch)
+    )
+  );
+  const totalRecords = filteredCountries.length;
   const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
 
   useEffect(() => {
@@ -406,7 +414,7 @@ export default function Country({ continent, onBack }) {
             component="label"
             sx={{ mt: 2 }}
           >
-            Upload Image
+            {editing ? "Upload Image (optional)" : "Upload Image *"}
             <input
               type="file"
               name="photo"
@@ -463,7 +471,7 @@ export default function Country({ continent, onBack }) {
       >
         <Table
           columns={columns}
-          dataSource={countries}
+          dataSource={filteredCountries}
           rowKey="id"
           loading={tableLoading}
           size="middle"

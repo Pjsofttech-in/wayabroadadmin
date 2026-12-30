@@ -27,17 +27,8 @@ import { DeleteOutlined } from "@ant-design/icons";
 import {
   Groups2Rounded,
   InfoOutlined,
-  LooksOneRounded,
-  LooksTwoRounded,
-  PendingActionsRounded,
   PersonAddAlt1,
-  PhoneDisabledRounded,
-  PhoneInTalkRounded,
-  PlaylistAddCheckRounded,
-  StarBorderRounded,
-  ThumbUpAltRounded,
   TrackChangesRounded,
-  WatchLaterRounded,
 } from "@mui/icons-material";
 import { useNavigate } from "react-router-dom";
 import {
@@ -48,26 +39,23 @@ import {
   deactivateJobApplication,
 } from "./JobService";
 import JobFollowUps from "./JobFollowUps";
-
-// "value" must match com.abroad.Enum.JobApplicationStatus in the backend.
-// Only the labels shown to the admin use the "inquiry" wording.
-const STATUSES = [
-  { value: "PENDING",     label: "Pending",        tag: "gold",       color: "#D49A16", icon: <PendingActionsRounded />   },
-  { value: "INTERESTED",  label: "Interested",      tag: "cyan",       color: "#17A2B8", icon: <StarBorderRounded />       },
-  // Backend enum value unchanged; admin-facing label renamed.
-  { value: "SHORTLISTED", label: "Not Interested",  tag: "blue",       color: "#2878C8", icon: <PlaylistAddCheckRounded /> },
-  { value: "APPLY_LATER", label: "Apply Later",     tag: "orange",     color: "#E67E22", icon: <WatchLaterRounded />       },
-  // Backend enum value unchanged; display as DND in the UI.
-  { value: "PROCESS_2",   label: "DND",             tag: "purple",     color: "#9B59B6", icon: <LooksTwoRounded />         },
-  { value: "PROCESS_1",   label: "In Process",      tag: "processing", color: "#7654B8", icon: <LooksOneRounded />         },
-  { value: "SELECTED",    label: "Selected",        tag: "green",      color: "#29965A", icon: <ThumbUpAltRounded />       },
-  // RINGING and SWITCH_OFF exist in the backend enum.
-  { value: "RINGING",     label: "Ringing",         tag: "lime",       color: "#7CB305", icon: <PhoneInTalkRounded />      },
-  { value: "SWITCH_OFF",  label: "Switch Off",      tag: "default",    color: "#8C8C8C", icon: <PhoneDisabledRounded />    },
-];
-const STATUS_BY_VALUE = Object.fromEntries(STATUSES.map((item) => [item.value, item]));
-export const getStatusLabel = (status) => STATUS_BY_VALUE[status]?.label || status || "Pending";
-export const getStatusColor = (status) => STATUS_BY_VALUE[status]?.tag || "default";
+import {
+  STATUSES,
+  digitsOnly,
+  formatDate,
+  formatDateTime,
+  getErrorMessage,
+  getInquiryCountry,
+  getInquirySector,
+  getJobCountry,
+  getJobSector,
+  getPageData,
+  getStatusColor,
+  getStatusLabel,
+  getTotal,
+  normalize,
+  show,
+} from "./jobApplicationUtils";
 
 const EMPTY_FILTERS = {
   jobId: "",
@@ -86,57 +74,9 @@ const EMPTY_COUNTS = Object.fromEntries([["total", null], ...STATUSES.map((item)
 const TEXT_FILTERS = ["jobId", "applicantEmail", "applicantName", "phone"];
 const DEBOUNCE_MS = 400;
 
-export const getPageData = (response) => {
-  const payload = response?.data ?? response;
-  const pageData = payload?.data ?? payload;
-  const content = Array.isArray(pageData?.content)
-    ? pageData.content
-    : Array.isArray(pageData)
-      ? pageData
-      : [];
-
-  return {
-    content,
-    totalElements: Number(pageData?.totalElements ?? content.length),
-  };
-};
-
-// Strict total: null when the response has no totalElements (never guessed).
-export const getTotal = (response) => {
-  const payload = response?.data ?? response;
-  const pageData = payload?.data ?? payload;
-  const value = pageData?.totalElements;
-  if (value === null || value === undefined || value === "") return null;
-  const count = Number(value);
-  return Number.isFinite(count) && count >= 0 ? count : null;
-};
-
-export const getErrorMessage = (error, fallback) =>
-  error?.response?.data?.message || error?.response?.data?.error || error?.message || fallback;
-
 // The backend search only understands jobId, status and applicantEmail, so
 // applicant name, phone, country, sector and applied date are matched on the frontend.
 const SERVER_PAGE_SIZE = 100;
-export const normalize = (value) => String(value ?? "").trim().toLowerCase();
-export const digitsOnly = (value) => String(value ?? "").replace(/\D/g, "");
-
-// Reads a plain text value from either a string or an object like { name }.
-const textOf = (value) => String(value?.name ?? value ?? "").trim();
-
-// Country / sector of a job. If your API uses other keys, change only these two.
-export const getJobCountry = (job) => textOf(job?.country ?? job?.countryName);
-export const getJobSector = (job) => textOf(job?.sector ?? job?.sectorName);
-
-// Country / sector of an inquiry. Uses the value on the inquiry itself and
-// falls back to its job (jobMeta is a { [jobId]: { country, sector } } lookup).
-export const getInquiryCountry = (item, jobMeta) =>
-  textOf(item?.country ?? item?.countryName ?? item?.jobCountry) ||
-  jobMeta?.[String(item?.jobId)]?.country ||
-  "";
-export const getInquirySector = (item, jobMeta) =>
-  textOf(item?.sector ?? item?.sectorName ?? item?.jobSector) ||
-  jobMeta?.[String(item?.jobId)]?.sector ||
-  "";
 
 const usesClientFilters = (f) =>
   Boolean(
@@ -171,20 +111,6 @@ const matchesClientFilters = (item, f, jobMeta) => {
   }
   return true;
 };
-
-export const formatDate = (value) => {
-  if (!value) return "-";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-};
-export const formatDateTime = (value) => {
-  if (!value) return "-";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-};
-export const show = (value) => (value === null || value === undefined || value === "" ? "-" : value);
 
 export function OverviewCard({ title, value, icon, color, loading, onClick, selected }) {
   const hasValue = value !== null && value !== undefined;

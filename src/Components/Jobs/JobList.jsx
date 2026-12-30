@@ -469,7 +469,7 @@ export default function JobList() {
 
     const timer = setTimeout(() => { loadJobs(0, pageSize, filters); }, 300);
     return () => clearTimeout(timer);
-  }, [filters, refreshKey, loadJobs]);
+  }, [filters, refreshKey, loadJobs, pageSize]);
 
   const changeFilter = (name, value) => {
     setFilters((previous) => {
